@@ -21,10 +21,15 @@ import (
 	"github.com/agentruntime/agent-runtime/libs/go-core/providers/relational"
 )
 
-const EvolutionPurpose = "evolution"
+const (
+	EvolutionPurpose         = "evolution"
+	TargetKindSkill          = "skill"
+	TargetKindModelPostTrain = "model_profile_post_train"
+)
 
 var (
 	ErrCandidateNotFound      = errors.New("evolution candidate not found")
+	ErrCandidateContaminated  = errors.New("candidate failed contamination firewall")
 	ErrCandidateNotPromotable = errors.New("candidate is not pending_approval or failed gate")
 	ErrCandidateNotPromoted   = errors.New("candidate is not promoted")
 	ErrMissingBaseline        = errors.New("candidate is missing baseline snapshot")
@@ -73,6 +78,17 @@ var evolutionMigrations = []relational.Migration{
 			)`,
 		},
 	},
+	{
+		Version: 303,
+		Name:    "evolution_candidates_post_train",
+		Statements: []string{
+			`ALTER TABLE evolution_candidates ADD COLUMN base_model TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE evolution_candidates ADD COLUMN method TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE evolution_candidates ADD COLUMN adapter_ref TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE evolution_candidates ADD COLUMN eval_set_hash TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE evolution_candidates ADD COLUMN metrics_json TEXT NOT NULL DEFAULT '{}'`,
+		},
+	},
 }
 
 // AuditEntry records an operator governance action (import, promote, rollback, trigger_run).
@@ -88,7 +104,8 @@ type AuditEntry struct {
 	CreatedAt     int64  `json:"created_at"`
 }
 
-// CandidateRecord mirrors agentruntime_learning.evolution.store.CandidateRecord.
+// CandidateRecord mirrors agentruntime_learning.evolution.store.CandidateRecord
+// and supports post-training model candidates (target_kind="model_profile_post_train").
 type CandidateRecord struct {
 	CandidateID       string         `json:"candidate_id"`
 	TargetKind        string         `json:"target_kind"`
@@ -104,17 +121,31 @@ type CandidateRecord struct {
 	PromotedVersion   string         `json:"promoted_version"`
 	RollbackVersion   string         `json:"rollback_version"`
 	ApprovedBy        string         `json:"approved_by"`
+	BaseModel         string         `json:"base_model,omitempty"`
+	Method            string         `json:"method,omitempty"`
+	AdapterRef        string         `json:"adapter_ref,omitempty"`
+	EvalSetHash       string         `json:"eval_set_hash,omitempty"`
+	MetricsJSON       map[string]any `json:"metrics_json,omitempty"`
 	CreatedAt         int64          `json:"created_at"`
 	UpdatedAt         int64          `json:"updated_at"`
 }
 
 func (c CandidateRecord) GatePassed() bool {
+	if c.IsContaminated() {
+		return false
+	}
 	if c.MatrixReport == nil {
 		return false
 	}
 	gate, _ := c.MatrixReport["gate"].(map[string]any)
 	passed, _ := gate["passed"].(bool)
-	return passed
+	if !passed {
+		return false
+	}
+	if c.TargetKind == TargetKindModelPostTrain {
+		return c.postTrainGatePassed()
+	}
+	return true
 }
 
 type EvolutionRepo interface {
@@ -210,6 +241,11 @@ func rowToCandidate(row relational.Row) CandidateRecord {
 		PromotedVersion:   str("promoted_version"),
 		RollbackVersion:   str("rollback_version"),
 		ApprovedBy:        str("approved_by"),
+		BaseModel:         str("base_model"),
+		Method:            str("method"),
+		AdapterRef:        str("adapter_ref"),
+		EvalSetHash:       str("eval_set_hash"),
+		MetricsJSON:       decodeJSONMap(row["metrics_json"]),
 		CreatedAt:         asInt64(row["created_at"]),
 		UpdatedAt:         asInt64(row["updated_at"]),
 	}
@@ -221,7 +257,8 @@ func (r *PostgresRepo) List(ctx context.Context, status string) ([]CandidateReco
 		q := `SELECT candidate_id, target_kind, target_name, status, baseline_version,
 		             baseline_document, candidate_document, unified_diff, cluster_summary,
 		             matrix_report, staged_skill_name, promoted_version, rollback_version,
-		             approved_by, created_at, updated_at
+		             approved_by, base_model, method, adapter_ref, eval_set_hash, metrics_json,
+		             created_at, updated_at
 		        FROM evolution_candidates`
 		var rows []relational.Row
 		var err error
@@ -248,7 +285,8 @@ func (r *PostgresRepo) Get(ctx context.Context, id string) (CandidateRecord, err
 		row, ok, err := tx.QueryOne(ctx, `SELECT candidate_id, target_kind, target_name, status, baseline_version,
 		             baseline_document, candidate_document, unified_diff, cluster_summary,
 		             matrix_report, staged_skill_name, promoted_version, rollback_version,
-		             approved_by, created_at, updated_at
+		             approved_by, base_model, method, adapter_ref, eval_set_hash, metrics_json,
+		             created_at, updated_at
 		        FROM evolution_candidates WHERE candidate_id = $1`, id)
 		if err != nil {
 			return err
@@ -281,22 +319,28 @@ func (r *PostgresRepo) Upsert(ctx context.Context, rec CandidateRecord) (Candida
 				candidate_id, target_kind, target_name, status, baseline_version,
 				baseline_document, candidate_document, unified_diff, cluster_summary,
 				matrix_report, staged_skill_name, promoted_version, rollback_version,
-				approved_by, created_at, updated_at
-			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+				approved_by, base_model, method, adapter_ref, eval_set_hash, metrics_json,
+				created_at, updated_at
+			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
 				rec.CandidateID, rec.TargetKind, rec.TargetName, rec.Status, rec.BaselineVersion,
 				encodeJSONMap(rec.BaselineDocument), encodeJSONMap(rec.CandidateDocument), rec.UnifiedDiff,
 				encodeJSONMap(rec.ClusterSummary), encodeJSONMap(rec.MatrixReport),
 				rec.StagedSkillName, rec.PromotedVersion, rec.RollbackVersion, rec.ApprovedBy,
+				rec.BaseModel, rec.Method, rec.AdapterRef, rec.EvalSetHash, encodeJSONMap(rec.MetricsJSON),
 				rec.CreatedAt, rec.UpdatedAt,
 			)
 			return err
 		}
 		_, err = tx.Execute(ctx, `UPDATE evolution_candidates
 			SET status = $1, matrix_report = $2, staged_skill_name = $3,
-			    promoted_version = $4, rollback_version = $5, approved_by = $6, updated_at = $7
-			WHERE candidate_id = $8`,
+			    promoted_version = $4, rollback_version = $5, approved_by = $6,
+			    base_model = $7, method = $8, adapter_ref = $9, eval_set_hash = $10, metrics_json = $11,
+			    updated_at = $12
+			WHERE candidate_id = $13`,
 			rec.Status, encodeJSONMap(rec.MatrixReport), rec.StagedSkillName,
-			rec.PromotedVersion, rec.RollbackVersion, rec.ApprovedBy, rec.UpdatedAt, rec.CandidateID,
+			rec.PromotedVersion, rec.RollbackVersion, rec.ApprovedBy,
+			rec.BaseModel, rec.Method, rec.AdapterRef, rec.EvalSetHash, encodeJSONMap(rec.MetricsJSON),
+			rec.UpdatedAt, rec.CandidateID,
 		)
 		return err
 	})
@@ -573,6 +617,7 @@ type RegistryOverview struct {
 	Available          bool                   `json:"available"`
 	PlatformSkills     []RegistrySkillSummary `json:"platform_skills"`
 	SysEvolutionSkills []RegistrySkillSummary `json:"sys_evolution_skills"`
+	PlatformModels     []RegistryModelSummary `json:"platform_models"`
 	SysEvolutionPolicy map[string]any         `json:"sys_evolution_policy,omitempty"`
 	Error              string                 `json:"error,omitempty"`
 }
@@ -604,6 +649,7 @@ func (c *RegistryAdminClient) Overview(ctx context.Context) RegistryOverview {
 		Configured:         c.Configured(),
 		PlatformSkills:     []RegistrySkillSummary{},
 		SysEvolutionSkills: []RegistrySkillSummary{},
+		PlatformModels:     []RegistryModelSummary{},
 	}
 	if !c.Configured() {
 		return out
@@ -638,6 +684,25 @@ func (c *RegistryAdminClient) Overview(ctx context.Context) RegistryOverview {
 			out.PlatformSkills = append(out.PlatformSkills, item)
 		} else if strings.HasPrefix(item.Name, "cand-") {
 			out.SysEvolutionSkills = append(out.SysEvolutionSkills, item)
+		}
+	}
+	var modelsResp struct {
+		ModelProfiles []struct {
+			ID      string `json:"id"`
+			Version string `json:"version"`
+			State   string `json:"state"`
+		} `json:"modelProfiles"`
+	}
+	if err := c.call(ctx, "ListModelProfiles", "", map[string]any{
+		"tenant":   map[string]any{"tenantId": "sys-evolution"},
+		"pageSize": 200,
+	}, &modelsResp); err == nil {
+		for _, m := range modelsResp.ModelProfiles {
+			out.PlatformModels = append(out.PlatformModels, RegistryModelSummary{
+				ID:      m.ID,
+				Version: m.Version,
+				State:   strings.ToLower(strings.TrimPrefix(m.State, "RELEASE_STATE_")),
+			})
 		}
 	}
 	var polResp struct {
@@ -850,10 +915,28 @@ func (m *EvolutionManager) Close() error {
 }
 
 func (m *EvolutionManager) List(ctx context.Context, status string) ([]CandidateRecord, error) {
+	return m.ListFiltered(ctx, status, "")
+}
+
+func (m *EvolutionManager) ListFiltered(ctx context.Context, status, kind string) ([]CandidateRecord, error) {
 	if m == nil || m.repo == nil {
 		return []CandidateRecord{}, nil
 	}
-	return m.repo.List(ctx, status)
+	rows, err := m.repo.List(ctx, status)
+	if err != nil {
+		return nil, err
+	}
+	wantKind := strings.TrimSpace(kind)
+	if wantKind == "" {
+		return rows, nil
+	}
+	out := make([]CandidateRecord, 0, len(rows))
+	for _, r := range rows {
+		if r.TargetKind == wantKind {
+			out = append(out, r)
+		}
+	}
+	return out, nil
 }
 
 func (m *EvolutionManager) Get(ctx context.Context, id string) (CandidateRecord, error) {
@@ -867,15 +950,20 @@ func (m *EvolutionManager) Import(ctx context.Context, rec CandidateRecord) (Can
 	if m == nil || m.repo == nil {
 		return CandidateRecord{}, errors.New("evolution store unavailable")
 	}
-	if rec.Status == "" {
+	if rec.TargetKind == "" {
+		rec.TargetKind = TargetKindSkill
+	}
+	if rec.TargetKind == TargetKindModelPostTrain && strings.TrimSpace(rec.UnifiedDiff) == "" {
+		rec.UnifiedDiff = SynthesizeModelDiff(rec)
+	}
+	if rec.IsContaminated() {
+		rec.Status = "rejected_by_gate"
+	} else if rec.Status == "" {
 		if rec.GatePassed() {
 			rec.Status = "pending_approval"
 		} else {
 			rec.Status = "rejected_by_gate"
 		}
-	}
-	if rec.TargetKind == "" {
-		rec.TargetKind = "skill"
 	}
 	saved, err := m.repo.Upsert(ctx, rec)
 	if err == nil {
@@ -886,7 +974,7 @@ func (m *EvolutionManager) Import(ctx context.Context, rec CandidateRecord) (Can
 			TargetName:    saved.TargetName,
 			BeforeVersion: saved.BaselineVersion,
 			AfterVersion:  saved.Status,
-			Reason:        saved.StagedSkillName,
+			Reason:        emptyStr(saved.StagedSkillName, saved.Method),
 		})
 	}
 	return saved, err
@@ -915,7 +1003,11 @@ func (m *EvolutionManager) RecordAudit(ctx context.Context, entry AuditEntry) er
 
 func (m *EvolutionManager) RegistryOverview(ctx context.Context) RegistryOverview {
 	if m == nil || m.registry == nil {
-		return RegistryOverview{PlatformSkills: []RegistrySkillSummary{}, SysEvolutionSkills: []RegistrySkillSummary{}}
+		return RegistryOverview{
+			PlatformSkills:     []RegistrySkillSummary{},
+			SysEvolutionSkills: []RegistrySkillSummary{},
+			PlatformModels:     []RegistryModelSummary{},
+		}
 	}
 	return m.registry.Overview(ctx)
 }
@@ -925,11 +1017,15 @@ func (m *EvolutionManager) Promote(ctx context.Context, candidateID, adminActor 
 	if err != nil {
 		return CandidateRecord{}, err
 	}
+	if rec.IsContaminated() {
+		return CandidateRecord{}, ErrCandidateContaminated
+	}
 	if rec.Status != "pending_approval" || !rec.GatePassed() {
 		return CandidateRecord{}, ErrCandidateNotPromotable
 	}
 	version := rec.PromotedVersion
-	if rec.TargetKind == "skill" {
+	switch rec.TargetKind {
+	case TargetKindSkill:
 		if !m.registry.PublishConfigured() {
 			return CandidateRecord{}, ErrRegistryUnavailable
 		}
@@ -938,6 +1034,21 @@ func (m *EvolutionManager) Promote(ctx context.Context, candidateID, adminActor 
 			rec.TargetName,
 			rec.CandidateDocument,
 			fmt.Sprintf("admin console promote %s by %s", rec.CandidateID, adminActor),
+		)
+		if err != nil {
+			return CandidateRecord{}, err
+		}
+	case TargetKindModelPostTrain:
+		if !m.registry.PublishConfigured() {
+			return CandidateRecord{}, ErrRegistryUnavailable
+		}
+		evalDoc := BuildModelEvaluationEvidence(rec, "", "")
+		version, _, err = m.registry.PublishAndPromoteModelProfile(
+			ctx,
+			rec.TargetName,
+			rec.CandidateDocument,
+			evalDoc,
+			fmt.Sprintf("admin console promote post-train %s (%s) by %s", rec.CandidateID, rec.Method, adminActor),
 		)
 		if err != nil {
 			return CandidateRecord{}, err
@@ -973,15 +1084,25 @@ func (m *EvolutionManager) Rollback(ctx context.Context, candidateID, adminActor
 		return CandidateRecord{}, ErrMissingBaseline
 	}
 	version := rec.RollbackVersion
-	if rec.TargetKind == "skill" {
+	note := fmt.Sprintf("admin console rollback %s by %s", rec.CandidateID, adminActor)
+	if strings.TrimSpace(reason) != "" {
+		note += ": " + strings.TrimSpace(reason)
+	}
+	switch rec.TargetKind {
+	case TargetKindSkill:
 		if !m.registry.PublishConfigured() {
 			return CandidateRecord{}, ErrRegistryUnavailable
 		}
-		note := fmt.Sprintf("admin console rollback %s by %s", rec.CandidateID, adminActor)
-		if strings.TrimSpace(reason) != "" {
-			note += ": " + strings.TrimSpace(reason)
-		}
 		version, err = m.registry.PublishPlatformSkill(ctx, rec.TargetName, rec.BaselineDocument, note)
+		if err != nil {
+			return CandidateRecord{}, err
+		}
+	case TargetKindModelPostTrain:
+		if !m.registry.PublishConfigured() {
+			return CandidateRecord{}, ErrRegistryUnavailable
+		}
+		evalDoc := BuildModelEvaluationEvidence(rec, adminActor, reason)
+		version, _, err = m.registry.PublishAndPromoteModelProfile(ctx, rec.TargetName, rec.BaselineDocument, evalDoc, note)
 		if err != nil {
 			return CandidateRecord{}, err
 		}

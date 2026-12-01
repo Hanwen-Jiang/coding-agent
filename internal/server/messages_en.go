@@ -295,4 +295,6 @@ var english = map[string]string{
 	"触发自进化运行失败":             "Failed to trigger self-evolution run",
 	"vote 必须是 up、down 或空字符串": "vote must be up, down, or empty",
 	"feedback note 过长":      "Feedback note is too long",
+	"后训练模型候选需提供 base_model、adapter_ref 与 eval_set_hash": "Post-training model candidate requires base_model, adapter_ref, and eval_set_hash",
+	"该候选命中评测集污染红线，禁止晋升":                        "Candidate tripped the evaluation contamination firewall and cannot be promoted",
 }

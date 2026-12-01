@@ -327,3 +327,19 @@ body.admin-active #app {
   overflow: auto;
   white-space: pre-wrap;
 }
+
+.admin-posttrain-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line, rgba(20, 24, 31, 0.08));
+  background: rgba(15, 23, 42, 0.02);
+}
+
+.admin-posttrain-table {
+  margin-top: 8px;
+}
+
+.admin-strong-cell {
+  font-weight: 600;
+}

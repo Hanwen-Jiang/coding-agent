@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -104,6 +105,7 @@ func (s *Server) adminRoutes(pub *gin.RouterGroup, r *gin.Engine) {
 	adm.POST("/evolution/candidates/import", s.handleAdminImportCandidate)
 	adm.POST("/evolution/candidates/:id/promote", s.handleAdminPromoteCandidate)
 	adm.POST("/evolution/candidates/:id/rollback", s.handleAdminRollbackCandidate)
+	get(adm, "/evolution/trajectories/export", s.handleAdminExportTrajectories)
 }
 
 func (s *Server) handleAdminLogin(c *gin.Context) {
@@ -350,7 +352,7 @@ func (s *Server) handleAdminTriggerRun(c *gin.Context) {
 func (s *Server) handleAdminListCandidates(c *gin.Context) {
 	ctx, cancel := ctxTimeout(c.Request, 6*time.Second)
 	defer cancel()
-	rows, err := s.adminEvolution.List(ctx, c.Query("status"))
+	rows, err := s.adminEvolution.ListFiltered(ctx, c.Query("status"), c.Query("kind"))
 	if err != nil {
 		writeErr(c, http.StatusInternalServerError, err)
 		return
@@ -374,7 +376,19 @@ func (s *Server) handleAdminImportCandidate(c *gin.Context) {
 	if !readJSON(c, &rec) {
 		return
 	}
-	if strings.TrimSpace(rec.TargetName) == "" || strings.TrimSpace(rec.UnifiedDiff) == "" {
+	if strings.TrimSpace(rec.TargetKind) == "" {
+		rec.TargetKind = adminops.TargetKindSkill
+	}
+	if rec.TargetKind == adminops.TargetKindModelPostTrain {
+		if strings.TrimSpace(rec.TargetName) == "" {
+			writeMsg(c, http.StatusBadRequest, "候选内容不合法")
+			return
+		}
+		if strings.TrimSpace(rec.BaseModel) == "" || strings.TrimSpace(rec.AdapterRef) == "" || strings.TrimSpace(rec.EvalSetHash) == "" {
+			writeMsg(c, http.StatusBadRequest, "后训练模型候选需提供 base_model、adapter_ref 与 eval_set_hash")
+			return
+		}
+	} else if strings.TrimSpace(rec.TargetName) == "" || strings.TrimSpace(rec.UnifiedDiff) == "" {
 		writeMsg(c, http.StatusBadRequest, "候选内容不合法")
 		return
 	}
@@ -402,6 +416,8 @@ func (s *Server) handleAdminPromoteCandidate(c *gin.Context) {
 		switch err {
 		case adminops.ErrCandidateNotFound:
 			writeMsg(c, http.StatusNotFound, "候选不存在")
+		case adminops.ErrCandidateContaminated:
+			writeMsg(c, http.StatusConflict, "该候选命中评测集污染红线，禁止晋升")
 		case adminops.ErrCandidateNotPromotable:
 			writeMsg(c, http.StatusConflict, "该候选当前不可晋升，请确认状态为待审批且评测门禁已通过")
 		case adminops.ErrRegistryUnavailable:
@@ -439,4 +455,51 @@ func (s *Server) handleAdminRollbackCandidate(c *gin.Context) {
 		return
 	}
 	writeJSON(c, http.StatusOK, updated)
+}
+
+func (s *Server) handleAdminExportTrajectories(c *gin.Context) {
+	admin, _ := getAdmin(c)
+	vote := strings.TrimSpace(c.Query("vote"))
+	if vote != "" && vote != "up" && vote != "down" {
+		writeMsg(c, http.StatusBadRequest, "vote 必须是 up、down 或空字符串")
+		return
+	}
+	limit := 500
+	if rawLimit := strings.TrimSpace(c.Query("limit")); rawLimit != "" {
+		if parsed, err := strconv.Atoi(rawLimit); err == nil && parsed > 0 {
+			limit = parsed
+		}
+	}
+	settledOnly := c.Query("settled_only") == "1" || strings.EqualFold(c.Query("settled_only"), "true")
+	rows, err := adminops.ExportSanitizedTrajectories(s.cfg.DataDir, adminops.ExportOptions{
+		Vote:        vote,
+		SettledOnly: settledOnly,
+		Limit:       limit,
+	})
+	if err != nil {
+		writeErr(c, http.StatusInternalServerError, err)
+		return
+	}
+	if s.adminEvolution != nil {
+		ctx, cancel := ctxTimeout(c.Request, 3*time.Second)
+		_ = s.adminEvolution.RecordAudit(ctx, adminops.AuditEntry{
+			Action:       "export_trajectories",
+			Actor:        admin.Email,
+			TargetName:   "coding_agent_trajectories",
+			AfterVersion: fmt.Sprintf("count=%d", len(rows)),
+			Reason:       strings.TrimSpace(c.Query("vote")),
+		})
+		cancel()
+	}
+	if strings.EqualFold(strings.TrimSpace(c.Query("format")), "json") {
+		writeJSON(c, http.StatusOK, map[string]any{"count": len(rows), "trajectories": rows})
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Content-Type", "application/x-ndjson; charset=utf-8")
+	c.Status(http.StatusOK)
+	if c.Request.Method != http.MethodHead {
+		_ = adminops.WriteTrajectoriesJSONL(c.Writer, rows)
+	}
 }

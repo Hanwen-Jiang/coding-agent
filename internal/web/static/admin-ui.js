@@ -7,6 +7,7 @@ let state = {
   session: null,
   overview: null,
   statusFilter: "",
+  kindFilter: "",
   error: "",
   busyID: "",
   runBusy: false,
@@ -112,6 +113,101 @@ function sparklineSVG(points) {
   return svg;
 }
 
+function candidateContaminated(cand) {
+  const m = cand.metrics_json || {};
+  const gate = (cand.matrix_report || {}).gate || {};
+  if (m.contaminated === true || gate.contaminated === true) return true;
+  if (Array.isArray(m.contamination_hits) && m.contamination_hits.length > 0) return true;
+  if (Array.isArray(gate.contamination_hits) && gate.contamination_hits.length > 0) return true;
+  return Number(m.contamination_count || 0) > 0;
+}
+
+function fmtMetricVal(val, kind) {
+  if (val === undefined || val === null || Number.isNaN(Number(val))) return "--";
+  const n = Number(val);
+  if (kind === "pct") return `${(n * 100).toFixed(1)}%`;
+  if (kind === "ms") return `${Math.round(n)} ms`;
+  if (kind === "usd") return `$${n.toFixed(4)}`;
+  return n.toFixed(2);
+}
+
+function fmtMetricDelta(base, cand, kind) {
+  if (base === undefined || base === null || cand === undefined || cand === null) return "--";
+  const d = Number(cand) - Number(base);
+  if (Number.isNaN(d)) return "--";
+  const sign = d > 0 ? "+" : "";
+  if (kind === "pct") return `${sign}${(d * 100).toFixed(1)} pp`;
+  if (kind === "ms") return `${sign}${Math.round(d)} ms`;
+  if (kind === "usd") return `${sign}$${d.toFixed(4)}`;
+  return `${sign}${d.toFixed(2)}`;
+}
+
+function postTrainComparisonView(cand) {
+  const m = cand.metrics_json || {};
+  const base = m.baseline_metrics || {};
+  const abl = m.ablation_metrics || {};
+  const curr = m.candidate_metrics || {};
+  const hasAbl = Object.keys(abl).length > 0;
+  const rows = [
+    { key: "pass_rate", label: t("admin.metricPassRate"), kind: "pct" },
+    { key: "schema_compliance_rate", label: t("admin.metricSchemaCompliance"), kind: "pct" },
+    { key: "step_success_rate", label: t("admin.metricStepSuccess"), kind: "pct" },
+    { key: "obs_hallucination_rate", label: t("admin.metricObsHallucination"), kind: "pct" },
+    { key: "avg_wasted_turns", label: t("admin.metricWastedTurns"), kind: "num" },
+    { key: "latency_p95_ms", label: t("admin.metricLatencyP95"), kind: "ms" },
+    { key: "cost_per_task_usd", label: t("admin.metricCostPerTask"), kind: "usd" },
+  ].filter((r) => base[r.key] !== undefined || curr[r.key] !== undefined || abl[r.key] !== undefined);
+
+  const contaminated = candidateContaminated(cand);
+  const shortHash = cand.eval_set_hash ? String(cand.eval_set_hash).slice(0, 12) : "--";
+
+  const metaPills = el(
+    "div",
+    { class: "admin-pill-row" },
+    el("span", { class: "admin-badge" }, `${t("admin.baseModel")}: ${cand.base_model || "--"}`),
+    el("span", { class: "admin-badge" }, `${t("admin.method")}: ${cand.method || "rft"}`),
+    el("span", { class: "admin-badge" }, `${t("admin.evalHash")}: ${shortHash}`),
+    cand.adapter_ref ? el("span", { class: "admin-badge" }, `${t("admin.adapterRef")}: ${cand.adapter_ref}`) : null,
+    el("span", { class: badgeClass(contaminated ? "err" : "ok") }, contaminated ? t("admin.firewallBlocked") : t("admin.firewallClean"))
+  );
+
+  if (rows.length === 0) return metaPills;
+
+  const table = el(
+    "table",
+    { class: "admin-table admin-posttrain-table" },
+    el(
+      "thead",
+      {},
+      el(
+        "tr",
+        {},
+        el("th", {}, t("admin.metricCol")),
+        el("th", {}, t("admin.baselineCol")),
+        hasAbl ? el("th", {}, t("admin.ablationCol")) : null,
+        el("th", {}, t("admin.candidateCol")),
+        el("th", {}, t("admin.deltaCol"))
+      )
+    ),
+    el(
+      "tbody",
+      {},
+      ...rows.map((r) =>
+        el(
+          "tr",
+          {},
+          el("td", {}, r.label),
+          el("td", {}, fmtMetricVal(base[r.key], r.kind)),
+          hasAbl ? el("td", {}, fmtMetricVal(abl[r.key], r.kind)) : null,
+          el("td", { class: "admin-strong-cell" }, fmtMetricVal(curr[r.key], r.kind)),
+          el("td", {}, fmtMetricDelta(base[r.key], curr[r.key], r.kind))
+        )
+      )
+    )
+  );
+  return el("div", { class: "admin-posttrain-box" }, metaPills, table);
+}
+
 function diffView(diffText) {
   const pre = el("pre", { class: "admin-diff" });
   for (const line of String(diffText || "").split("\n")) {
@@ -200,7 +296,11 @@ function renderOverview() {
   const runnerState = ov.runner || {};
   const auditEntries = ov.audit || [];
   const allCandidates = ov.candidates || [];
-  const filtered = state.statusFilter ? allCandidates.filter((c) => c.status === state.statusFilter) : allCandidates;
+  const filtered = allCandidates.filter((c) => {
+    if (state.statusFilter && c.status !== state.statusFilter) return false;
+    if (state.kindFilter && (c.target_kind || "skill") !== state.kindFilter) return false;
+    return true;
+  });
 
   const alertsCard = el(
     "div",
@@ -296,17 +396,23 @@ function renderOverview() {
     el(
       "p",
       { class: "admin-muted" },
-      `${t("admin.isolatedTenant")}: sys-evolution (${reg.sys_evolution_policy?.version || "unseeded"}) · ${t("admin.platformSkills")}: ${(reg.platform_skills || []).length}`
+      `${t("admin.isolatedTenant")}: sys-evolution (${reg.sys_evolution_policy?.version || "unseeded"}) · ${t("admin.platformSkills")}: ${(reg.platform_skills || []).length} · ${t("admin.platformModels")}: ${(reg.platform_models || []).length}`
     ),
     el(
       "div",
       { class: "admin-pill-row" },
       ...(reg.platform_skills || []).map((sk) => el("span", { class: "admin-badge ok" }, `${sk.name} · ${sk.version}`)),
+      ...(reg.platform_models || []).map((mp) => el("span", { class: "admin-badge ok" }, `${mp.id} · ${mp.version} (${mp.state || "default"})`)),
       ...(reg.sys_evolution_skills || []).map((sk) => el("span", { class: "admin-badge warn" }, `${sk.name} (${sk.version})`))
     )
   );
 
   const statuses = ["", "pending_approval", "promoted", "rolled_back", "rejected_by_gate"];
+  const kinds = [
+    { id: "", label: t("admin.kindAll") },
+    { id: "skill", label: t("admin.kindSkill") },
+    { id: "model_profile_post_train", label: t("admin.kindPostTrain") },
+  ];
   const filterRow = el(
     "div",
     { class: "admin-toolbar" },
@@ -314,6 +420,20 @@ function renderOverview() {
     el(
       "div",
       { class: "admin-filter-group" },
+      ...kinds.map((kd) =>
+        el(
+          "button",
+          {
+            type: "button",
+            class: `admin-btn${state.kindFilter === kd.id ? " active" : ""}`,
+            onClick: () => {
+              state.kindFilter = kd.id;
+              render();
+            },
+          },
+          kd.label
+        )
+      ),
       ...statuses.map((st) =>
         el(
           "button",
@@ -334,7 +454,9 @@ function renderOverview() {
   const candidateCards = filtered.map((cand) => {
     const gate = (cand.matrix_report || {}).gate || {};
     const busy = state.busyID === cand.candidate_id;
-    const canPromote = cand.status === "pending_approval" && gate.passed === true;
+    const isPostTrain = cand.target_kind === "model_profile_post_train";
+    const contaminated = candidateContaminated(cand);
+    const canPromote = cand.status === "pending_approval" && gate.passed === true && !contaminated;
     const canRollback = cand.status === "promoted";
     return el(
       "article",
@@ -346,6 +468,7 @@ function renderOverview() {
           "div",
           { class: "admin-title-group" },
           el("strong", {}, `${cand.target_name} (${cand.baseline_version || "baseline"})`),
+          el("span", { class: "admin-badge" }, cand.target_kind || "skill"),
           el("span", { class: badgeClass(cand.status) }, cand.status),
           cand.staged_skill_name ? el("span", { class: "admin-badge" }, cand.staged_skill_name) : null
         ),
@@ -417,6 +540,7 @@ function renderOverview() {
           : null,
         cand.approved_by ? el("span", {}, `${t("admin.approvedBy")}: ${cand.approved_by} (${cand.promoted_version || ""})`) : null
       ),
+      isPostTrain ? postTrainComparisonView(cand) : null,
       diffView(cand.unified_diff)
     );
   });
