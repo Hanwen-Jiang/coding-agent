@@ -2,10 +2,9 @@
    heroui.css is the unmodified upstream precompiled distribution, served locally.
    This file binds the existing runtime DOM to semantic theme and layout tokens. */
 :root {
-  --page: #ffffff; --bg: #fafafb; --bg-side: #f7f7f8; --surface: #ffffff; --surface-2: #f3f4f6;
-  --sunken: #eceef1; --user: #f3f4f6; --text: #141518; --text-2: #3f434d; --muted: #6e7380;
-  --faint: #989da9; --line: #e6e7eb; --line-2: #d5d7de;
-  /* Keep the established terracotta accent tokens from style.css in every theme. */
+  --page: #ffffff; --bg: #ffffff; --bg-side: #f9f9f9; --surface: #ffffff; --surface-2: #f4f4f4;
+  --sunken: #ececec; --user: #f4f4f4; --text: #171717; --text-2: #404040; --muted: #737373;
+  --faint: #a3a3a3; --line: #ebebeb; --line-2: #dcdcdc;
   --background: var(--page); --foreground: var(--text); --surface-secondary: var(--surface-2);
   --surface-tertiary: var(--sunken); --border: var(--line); --separator: var(--line);
   --accent-foreground: var(--accent-ink); --accent-soft-foreground: var(--accent-2);
@@ -13,28 +12,28 @@
   --field-border: var(--line-2); --focus: var(--accent); --cursor-interactive: pointer;
   /* Status colours follow the application palette; upstream derives the soft and hover shades from these. */
   --danger: var(--err); --danger-foreground: #ffffff; --success: var(--ok); --warning: var(--warn);
-  --side-w: 256px; --thread-w: 840px; --radius: 16px; --radius-sm: 10px;
-  --font-serif: var(--font-sans); --shadow-sm: 0 1px 2px rgba(20,21,24,.05);
-  --shadow: 0 2px 8px rgba(20,21,24,.06); --shadow-lg: 0 18px 56px rgba(20,21,24,.16);
+  --side-w: 252px; --thread-w: 760px; --radius: 16px; --radius-sm: 10px;
+  --font-serif: var(--font-sans); --shadow-sm: 0 1px 2px rgba(0,0,0,.04);
+  --shadow: 0 2px 8px rgba(0,0,0,.06); --shadow-lg: 0 18px 56px rgba(0,0,0,.14);
 }
 :root[data-theme="dark"] {
-  --page: #16171a; --bg: #16171a; --bg-side: #121316; --surface: #1c1d21; --surface-2: #23252b;
-  --sunken: #101114; --user: #23252b; --text: #eceef2; --text-2: #c5c9d2; --muted: #8b909c;
-  --faint: #5f6470; --line: #272930; --line-2: #353842;
-  --diff-add: rgba(74, 222, 128, .12); --diff-add-ink: #86efac;
-  --diff-del: rgba(248, 113, 113, .12); --diff-del-ink: #fca5a5;
-  --shadow-sm: 0 1px 2px rgba(0,0,0,.22);
-  --shadow: 0 4px 16px rgba(0,0,0,.28); --shadow-lg: 0 20px 64px rgba(0,0,0,.48);
+  --page: #0a0a0a; --bg: #0a0a0a; --bg-side: #111111; --surface: #141414; --surface-2: #1f1f1f;
+  --sunken: #181818; --user: #1f1f1f; --text: #ededed; --text-2: #d4d4d4; --muted: #8c8c8c;
+  --faint: #666666; --line: #222222; --line-2: #2e2e2e;
+  --diff-add: #14281b; --diff-add-ink: #6ee7b7;
+  --diff-del: #2f1517; --diff-del-ink: #fca5a5;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.28);
+  --shadow: 0 4px 16px rgba(0,0,0,.3); --shadow-lg: 0 20px 64px rgba(0,0,0,.5);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --page: #16171a; --bg: #16171a; --bg-side: #121316; --surface: #1c1d21; --surface-2: #23252b;
-    --sunken: #101114; --user: #23252b; --text: #eceef2; --text-2: #c5c9d2; --muted: #8b909c;
-    --faint: #5f6470; --line: #272930; --line-2: #353842;
-    --diff-add: rgba(74, 222, 128, .12); --diff-add-ink: #86efac;
-    --diff-del: rgba(248, 113, 113, .12); --diff-del-ink: #fca5a5;
-    --shadow-sm: 0 1px 2px rgba(0,0,0,.22);
-    --shadow: 0 4px 16px rgba(0,0,0,.28); --shadow-lg: 0 20px 64px rgba(0,0,0,.48);
+    --page: #0a0a0a; --bg: #0a0a0a; --bg-side: #111111; --surface: #141414; --surface-2: #1f1f1f;
+    --sunken: #181818; --user: #1f1f1f; --text: #ededed; --text-2: #d4d4d4; --muted: #8c8c8c;
+    --faint: #666666; --line: #222222; --line-2: #2e2e2e;
+    --diff-add: #14281b; --diff-add-ink: #6ee7b7;
+    --diff-del: #2f1517; --diff-del-ink: #fca5a5;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,.28);
+    --shadow: 0 4px 16px rgba(0,0,0,.3); --shadow-lg: 0 20px 64px rgba(0,0,0,.5);
   }
 }
 button, a, summary, input[type="checkbox"] { cursor: var(--cursor-interactive); }
@@ -956,7 +955,7 @@ summary.diagnostic-event-title { cursor: pointer; }
 .context-panel .chat-attachment[data-variant="file"] > .chat-attachment__preview { width: 28px; height: 28px; flex: 0 0 28px; overflow: hidden; }
 
 .file-workbench-dialog{width:min(1280px,96vw);height:min(880px,94dvh);max-width:96vw;max-height:94dvh;padding:0;border:1px solid var(--border);border-radius:22px;background:var(--bg);color:var(--text);box-shadow:0 24px 90px #0005;overflow:hidden}
-.file-workbench-dialog::backdrop{background:rgb(15 17 22 / .38);backdrop-filter:blur(4px)}
+.file-workbench-dialog::backdrop{background:rgb(0 0 0 / .38);backdrop-filter:blur(4px)}
 .file-workbench-host{height:100%}
 .file-workbench-dialog[open]{animation:file-workbench-enter .22s cubic-bezier(.2,.8,.2,1)}
 @keyframes file-workbench-enter{from{opacity:0;transform:translateY(12px) scale(.99)}to{opacity:1;transform:none}}
@@ -1019,7 +1018,7 @@ summary.diagnostic-event-title { cursor: pointer; }
 .composer-preview-zoom { cursor: zoom-in; }
 .md-img-zoom { display: inline-block; padding: 0; border: 0; background: transparent; cursor: zoom-in; max-width: 100%; border-radius: 10px; }
 .md-img-zoom img { display: block; max-width: 100%; border-radius: 10px; }
-.image-lightbox-backdrop { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; background: rgb(15 17 22 / .72); backdrop-filter: blur(4px); }
+.image-lightbox-backdrop { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; background: rgb(0 0 0 / .72); backdrop-filter: blur(4px); }
 .image-lightbox-dialog { position: relative; max-width: min(92vw, 1080px); max-height: 88dvh; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 24px 80px rgb(0 0 0 / .45); }
 .image-lightbox-close { position: absolute; top: 8px; right: 8px; }
 .image-lightbox-img { display: block; max-width: 100%; max-height: calc(88dvh - 64px); object-fit: contain; border-radius: 10px; }
