@@ -4,7 +4,7 @@
     "react": "19.3.1",
     "shiki": "4.6.0"
   },
-  "output_bytes": 296886,
+  "output_bytes": 296933,
   "components": [
     "chat-message",
     "markdown",
@@ -24,68 +24,68 @@
     "segment"
   ],
   "outputs": {
-    "internal/web/static/chunk-CO6KYYFR.js": {
+    "internal/web/static/chunk-H7E35JBP.js": {
       "bytes": 1824
     },
-    "internal/web/static/chunk-2PUHQGL6.js": {
+    "internal/web/static/chunk-TQBRKCJK.js": {
       "bytes": 1811
     },
-    "internal/web/static/chunk-4NWVWBDF.js": {
+    "internal/web/static/chunk-EKDA4O6V.js": {
       "bytes": 127127
     },
     "internal/web/static/chat-ui.js": {
-      "bytes": 296886
+      "bytes": 296933
     },
-    "internal/web/static/chunk-XCKMIY26.js": {
+    "internal/web/static/chunk-TYLIEZ22.js": {
       "bytes": 3822
     },
-    "internal/web/static/chunk-ATB44AWD.js": {
+    "internal/web/static/chunk-ERTZEN3R.js": {
       "bytes": 680
     },
-    "internal/web/static/chunk-6FBSRFPR.js": {
+    "internal/web/static/chunk-BY2CX5YK.js": {
       "bytes": 159
     },
-    "internal/web/static/chunk-3WL27CJI.js": {
-      "bytes": 519900
+    "internal/web/static/chunk-3E3WCLVC.js": {
+      "bytes": 549238
     },
-    "internal/web/static/chunk-HOHNZND3.js": {
-      "bytes": 1194496
+    "internal/web/static/chunk-Q6BHTHEM.js": {
+      "bytes": 1194540
     },
-    "internal/web/static/chunk-QD7SOMVK.js": {
+    "internal/web/static/chunk-QX2LML2K.js": {
       "bytes": 19551
     },
-    "internal/web/static/chunk-5Z3NTXZ6.js": {
+    "internal/web/static/chunk-6PA6E23A.js": {
       "bytes": 6197
     },
     "internal/web/static/chunk-BYXBJQAS.js": {
       "bytes": 0
     },
-    "internal/web/static/chunk-FOJFAOYT.js": {
+    "internal/web/static/chunk-UVB3TEFW.js": {
       "bytes": 2235
     },
-    "internal/web/static/chunk-DOPDKKQH.js": {
+    "internal/web/static/chunk-N72YEHPW.js": {
       "bytes": 11033
     },
-    "internal/web/static/chunk-DV4NXDG5.js": {
-      "bytes": 23923
+    "internal/web/static/chunk-FG6P7ETV.js": {
+      "bytes": 23906
     },
-    "internal/web/static/chunk-3OFJE4VU.js": {
-      "bytes": 168592
+    "internal/web/static/chunk-2SF4I7GI.js": {
+      "bytes": 147313
     },
-    "internal/web/static/chunk-H5LO32SJ.js": {
-      "bytes": 25352
+    "internal/web/static/chunk-X2QW6ELT.js": {
+      "bytes": 26062
     },
-    "internal/web/static/chunk-TEZJJVUF.js": {
+    "internal/web/static/chunk-URQTPSML.js": {
       "bytes": 980
     },
-    "internal/web/static/chunk-IXHAUYNL.js": {
-      "bytes": 562319
+    "internal/web/static/chunk-TXQVDKSW.js": {
+      "bytes": 561201
     },
-    "internal/web/static/chunk-OCOULFBT.js": {
+    "internal/web/static/chunk-QAPVTQWJ.js": {
       "bytes": 13538
     },
-    "internal/web/static/chunk-DRR7AHD5.js": {
-      "bytes": 708
+    "internal/web/static/chunk-Y47HZVKG.js": {
+      "bytes": 964
     }
   }
 }

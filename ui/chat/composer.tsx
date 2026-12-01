@@ -213,7 +213,7 @@ function ComposerView(props: ComposerProps) {
         <Icon name="chevDown" size="xs"/>
        </PromptInput.Action>:null}
        <PromptInput.Send ref={send} className="send" aria-label={state.sendLabel}
-        title={state.shortcuts||state.sendLabel} isDisabled={state.disabled} onPress={props.onSend}/>
+        title={state.shortcuts||state.sendLabel} isDisabled={state.disabled} onPress={props.onSend}><Icon name="send" size="sm"/></PromptInput.Send>
       </div>:null}
      </div></PromptInput.ToolbarEnd>
     </PromptInput.Toolbar>

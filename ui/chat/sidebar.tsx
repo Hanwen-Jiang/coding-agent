@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo} from 'react';
 import {Sidebar, useSidebar} from '@heroui-pro/react/sidebar';
-import {Avatar, Description, Dropdown, Header, Kbd, Label, Separator} from '@heroui/react';
+import {Description, Dropdown, Header, Kbd, Label, Separator} from '@heroui/react';
 import {Icon} from './icon';
 
 // The application controller (app.js) owns state, routing and transport. It passes serializable
@@ -52,6 +52,8 @@ function SidebarBody(props: SidebarProps & {prefix: string; compact: boolean}) {
  const expanded = useMemo(() => new Set(props.groups.filter((g) => !g.closed).map((g) => `${prefix}ws:${g.id}`)), [props.groups, prefix]);
  const strip = (key: React.Key) => String(key).slice(prefix.length);
  const navAction = (key: React.Key) => props.onNav(strip(key).slice('nav:'.length));
+ const searchItem = props.nav.find((item) => item.id === 'search');
+ const menuNav = props.nav.filter((item) => item.id !== 'search');
  const treeAction = (key: React.Key) => {
   const id = strip(key), at = id.indexOf(':'), kind = id.slice(0, at), rest = id.slice(at + 1);
   if (kind === 'ws') props.onToggleGroup(rest);
@@ -65,13 +67,14 @@ function SidebarBody(props: SidebarProps & {prefix: string; compact: boolean}) {
  return <>
   <Sidebar.Header className="side-pro-head">
    <div className="side-pro-brand">
-    <span className="mark" data-sidebar="label"><Logo/></span>
-    <span className="side-pro-brand-name" data-sidebar="label">{props.brand}</span>
-    {prefix === 'd-' ? <Sidebar.Trigger className="side-pro-trigger"><Icon d={icons.panelLeft}/></Sidebar.Trigger> : null}
+    {prefix === 'd-' ? <Sidebar.Trigger className="side-pro-trigger" aria-label={props.brand}><Icon d={icons.panelLeft}/></Sidebar.Trigger>
+     : <span className="side-pro-brand-name" data-sidebar="label">{props.brand}</span>}
+    <span className="side-pro-brand-spacer" aria-hidden="true"/>
+    {!compact && searchItem ? <button type="button" className="btn ghost sm icon-only side-pro-search-btn" title={searchItem.kbd ? `${searchItem.label} · ${searchItem.kbd}` : searchItem.label} aria-label={searchItem.label} onClick={() => props.onNav('search')}><Icon d={icons.search}/></button> : null}
    </div>
    <Sidebar.Menu aria-label={labels.navigation} className="side-pro-nav" onAction={navAction}>
-    {props.nav.map((item) => <Sidebar.MenuItem key={item.id} id={`${prefix}nav:${item.id}`} textValue={item.label} isCurrent={!!item.current} tooltip={item.title || item.label}>
-     <Sidebar.MenuIcon><Icon d={icons[item.icon]}/></Sidebar.MenuIcon>
+    {menuNav.map((item) => <Sidebar.MenuItem key={item.id} id={`${prefix}nav:${item.id}`} textValue={item.label} isCurrent={!!item.current} tooltip={item.title || item.label} className={item.id === 'new' ? 'side-pro-new-btn' : undefined}>
+     <Sidebar.MenuIcon><Icon d={icons[item.id === 'new' ? 'plus' : item.icon]}/></Sidebar.MenuIcon>
      <Sidebar.MenuLabel>{item.label}</Sidebar.MenuLabel>
      {item.live || item.count || item.kbd ? <Sidebar.MenuChip>
       {item.live ? <span className="spinner" aria-hidden="true"/> : null}
@@ -98,7 +101,7 @@ function SidebarBody(props: SidebarProps & {prefix: string; compact: boolean}) {
         <Sidebar.MenuLabel>{labels.draft}</Sidebar.MenuLabel>
        </Sidebar.MenuItem> : null}
        {g.sessions.map((s) => <Sidebar.MenuItem key={s.id} id={`${prefix}s:${g.id}/${s.id}`} textValue={s.title} isCurrent={s.current} className="side-pro-session">
-        <Sidebar.MenuIcon>{s.live ? <span className="spinner" title={labels.live}/> : s.mark ? <Mark mark={s.mark} size="xs"/> : <Icon d={icons.chat} size="xs"/>}</Sidebar.MenuIcon>
+        <Sidebar.MenuIcon>{s.live ? <span className="side-pro-live-term" title={labels.live}>&gt;_</span> : s.mark ? <Mark mark={s.mark} size="xs"/> : null}</Sidebar.MenuIcon>
         <Sidebar.MenuLabel>{s.title}</Sidebar.MenuLabel>
         {s.when ? <Sidebar.MenuChip><span className="side-pro-when">{s.when}</span></Sidebar.MenuChip> : null}
         <Sidebar.MenuActions>
@@ -125,13 +128,9 @@ function SidebarBody(props: SidebarProps & {prefix: string; compact: boolean}) {
   <Sidebar.Footer className="side-pro-foot">
    <Dropdown>
     <Dropdown.Trigger className="side-pro-profile" aria-label={labels.userMenu}>
-     <Avatar size="sm" className="side-pro-avatar">
-      {props.user.avatarUrl ? <Avatar.Image alt="" src={props.user.avatarUrl}/> : null}
-      <Avatar.Fallback>{props.user.initials}</Avatar.Fallback>
-     </Avatar>
+     <span className="side-pro-settings-icon" aria-hidden="true"><Icon d={icons.settings}/></span>
      <span className="side-pro-who" data-sidebar="label">
       <span className="side-pro-who-name">{props.user.name}</span>
-      <span className="side-pro-who-detail">{props.user.detail}</span>
      </span>
      <span className="side-pro-profile-more" data-sidebar="label"><Icon d={icons.more}/></span>
     </Dropdown.Trigger>
