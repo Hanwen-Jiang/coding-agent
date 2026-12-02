@@ -1,0 +1,80 @@
+{
+  "train": {
+    "mode": "full_loss",
+    "num_samples": 276,
+    "total_tokens": 272197,
+    "supervised_tokens": 272197,
+    "masked_tokens": 0,
+    "mean_masked_ratio": 0.0,
+    "max_sample_tokens": 1334,
+    "sample_audits": [
+      {
+        "id": "rft_track3-train_ttl-cache_00",
+        "total_tokens": 1058,
+        "supervised_assistant_tokens": 1058,
+        "masked_observation_tokens": 0,
+        "masked_ratio": 0.0
+      },
+      {
+        "id": "rft_track3-train_header-fold_05",
+        "total_tokens": 931,
+        "supervised_assistant_tokens": 931,
+        "masked_observation_tokens": 0,
+        "masked_ratio": 0.0
+      },
+      {
+        "id": "rft_track3-train_semver-pre_09",
+        "total_tokens": 989,
+        "supervised_assistant_tokens": 989,
+        "masked_observation_tokens": 0,
+        "masked_ratio": 0.0
+      },
+      {
+        "id": "rft_track3-train_rbac-glob_08",
+        "total_tokens": 936,
+        "supervised_assistant_tokens": 936,
+        "masked_observation_tokens": 0,
+        "masked_ratio": 0.0
+      }
+    ]
+  },
+  "val": {
+    "mode": "full_loss",
+    "num_samples": 36,
+    "total_tokens": 37709,
+    "supervised_tokens": 37709,
+    "masked_tokens": 0,
+    "mean_masked_ratio": 0.0,
+    "max_sample_tokens": 1273,
+    "sample_audits": [
+      {
+        "id": "rft_track3-train_utf8-chunker_01",
+        "total_tokens": 1062,
+        "supervised_assistant_tokens": 1062,
+        "masked_observation_tokens": 0,
+        "masked_ratio": 0.0
+      },
+      {
+        "id": "rft_track3-train_hunk-counter_00",
+        "total_tokens": 1111,
+        "supervised_assistant_tokens": 1111,
+        "masked_observation_tokens": 0,
+        "masked_ratio": 0.0
+      },
+      {
+        "id": "rft_track3-train_utf8-chunker_02",
+        "total_tokens": 1046,
+        "supervised_assistant_tokens": 1046,
+        "masked_observation_tokens": 0,
+        "masked_ratio": 0.0
+      },
+      {
+        "id": "rft_track3-train_lru-evict_07",
+        "total_tokens": 1037,
+        "supervised_assistant_tokens": 1037,
+        "masked_observation_tokens": 0,
+        "masked_ratio": 0.0
+      }
+    ]
+  }
+}

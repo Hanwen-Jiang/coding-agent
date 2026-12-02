@@ -795,8 +795,12 @@ def terminate_process_group(proc: subprocess.Popen[bytes] | subprocess.Popen[str
     proc.wait(timeout=30)
 
 
-def launch_and_wait_vllm(cmd: list[str], log_path: Path, expected_models: list[str], timeout_s: float = 360.0) -> tuple[subprocess.Popen[str], Any]:
+def launch_and_wait_vllm(cmd: list[str], log_path: Path, expected_models: list[str], timeout_s: float = 900.0) -> tuple[subprocess.Popen[str], Any]:
     env = os.environ.copy()
+    env.setdefault("HF_HOME", "/home/hanwen/ml-lab/hf-cache")
+    env.setdefault("HUGGINGFACE_HUB_CACHE", "/home/hanwen/ml-lab/hf-cache/hub")
+    env["HF_HUB_OFFLINE"] = "1"
+    env.setdefault("TOKENIZERS_PARALLELISM", "false")
     env["PYTHONUNBUFFERED"] = "1"
     log_fp = log_path.open("w", encoding="utf-8")
     proc = subprocess.Popen(cmd, stdout=log_fp, stderr=subprocess.STDOUT, start_new_session=True, env=env, text=True)
@@ -828,6 +832,7 @@ def main() -> int:
     parser.add_argument("--rft-lora", type=Path, default=ML_RUN_DIR / "coder-rft-lora")
     parser.add_argument("--fullloss-lora", type=Path, default=ML_RUN_DIR / "coder-fullloss-lora")
     parser.add_argument("--rft-merged", type=Path, default=ML_RUN_DIR / "coder-rft-merged")
+    parser.add_argument("--fullloss-merged", type=Path, default=ML_RUN_DIR / "coder-full_loss-merged")
     args = parser.parse_args()
 
     specs = build_holdout_30_tasks()
@@ -862,11 +867,12 @@ def main() -> int:
         "--served-model-name", args.base_model,
         "--host", HOST, "--port", str(PORT),
         "--dtype", "bfloat16",
-        "--quantization", "fp8",
+        "--quantization", "fp8_per_tensor",
         "--max-model-len", "8192",
-        "--gpu-memory-utilization", "0.72",
+        "--gpu-memory-utilization", "0.78",
         "--kv-cache-memory-bytes", "1073741824",
         "--max-num-seqs", "2",
+        "--max-num-batched-tokens", "4096",
         "--enforce-eager",
         "--enable-auto-tool-choice",
         "--tool-call-parser", "hermes",
@@ -886,23 +892,26 @@ def main() -> int:
         finally:
             terminate_process_group(proc)
             log_fp.close()
-    except RuntimeError as exc:
+    except (RuntimeError, TimeoutError) as exc:
         print(f"[eval] FP8+LoRA combined launch failed ({exc}); falling back to sequential FP8 merged serving...", flush=True)
         serving_mode = "fp8_sequential"
         seq_targets = [("zero_shot", base_snapshot, args.base_model)]
         if args.rft_merged.exists():
             seq_targets.append(("loss_masked_rft", str(args.rft_merged), "cand-coder-rft"))
+        if args.fullloss_merged.exists():
+            seq_targets.append(("full_loss_sft", str(args.fullloss_merged), "cand-coder-fullloss"))
         for arm_key, model_path, served_name in seq_targets:
             cmd_seq = [
                 VLLM_BIN, "serve", model_path,
                 "--served-model-name", served_name,
                 "--host", HOST, "--port", str(PORT),
                 "--dtype", "bfloat16",
-                "--quantization", "fp8",
+                "--quantization", "fp8_per_tensor",
                 "--max-model-len", "8192",
-                "--gpu-memory-utilization", "0.72",
+                "--gpu-memory-utilization", "0.78",
                 "--kv-cache-memory-bytes", "1073741824",
                 "--max-num-seqs", "2",
+                "--max-num-batched-tokens", "4096",
                 "--enforce-eager",
                 "--enable-auto-tool-choice",
                 "--tool-call-parser", "hermes",

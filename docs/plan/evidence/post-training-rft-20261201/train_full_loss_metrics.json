@@ -1,0 +1,117 @@
+{
+  "mode": "full_loss",
+  "base_model": "Qwen/Qwen2.5-Coder-7B-Instruct",
+  "resolved_snapshot": "/home/hanwen/ml-lab/hf-cache/hub/models--Qwen--Qwen2.5-Coder-7B-Instruct/snapshots/c03e6d358207e414f1eca0bb1891e29f1db0e242",
+  "resolved_adapter_base": "/home/hanwen/ml-lab/hf-cache/hub/models--Qwen--Qwen2.5-Coder-7B-Instruct/snapshots/c03e6d358207e414f1eca0bb1891e29f1db0e242",
+  "device_name": "NVIDIA GeForce RTX 4080",
+  "train_samples": 276,
+  "val_samples": 36,
+  "epochs": 2,
+  "global_step": 70,
+  "train_loss": 0.44861,
+  "final_eval_loss": 0.24253,
+  "mean_masked_ratio": 0.0,
+  "step_losses": [
+    {
+      "step": 4,
+      "loss": 1.73999
+    },
+    {
+      "step": 8,
+      "loss": 1.30952
+    },
+    {
+      "step": 12,
+      "loss": 0.94187
+    },
+    {
+      "step": 16,
+      "loss": 0.65282
+    },
+    {
+      "step": 20,
+      "loss": 0.41304
+    },
+    {
+      "step": 24,
+      "loss": 0.33798
+    },
+    {
+      "step": 28,
+      "loss": 0.28747
+    },
+    {
+      "step": 32,
+      "loss": 0.26488
+    },
+    {
+      "step": 36,
+      "loss": 0.2375
+    },
+    {
+      "step": 40,
+      "loss": 0.22091
+    },
+    {
+      "step": 44,
+      "loss": 0.21149
+    },
+    {
+      "step": 48,
+      "loss": 0.20129
+    },
+    {
+      "step": 52,
+      "loss": 0.19391
+    },
+    {
+      "step": 56,
+      "loss": 0.19681
+    },
+    {
+      "step": 60,
+      "loss": 0.18614
+    },
+    {
+      "step": 64,
+      "loss": 0.18354
+    },
+    {
+      "step": 68,
+      "loss": 0.18096
+    }
+  ],
+  "eval_losses": [
+    {
+      "step": 17,
+      "eval_loss": 0.40786
+    },
+    {
+      "step": 34,
+      "eval_loss": 0.26097
+    },
+    {
+      "step": 51,
+      "eval_loss": 0.2433
+    },
+    {
+      "step": 68,
+      "eval_loss": 0.24238
+    },
+    {
+      "step": 70,
+      "eval_loss": 0.24253
+    },
+    {
+      "step": 70,
+      "eval_loss": 0.24253
+    }
+  ],
+  "peak_allocated_gib": 11.349,
+  "peak_reserved_gib": 12.119,
+  "vram_before_mb": 1463,
+  "vram_peak_total_mb": 14232,
+  "elapsed_seconds": 2896.26,
+  "lora_adapter_dir": "/home/hanwen/ml-lab/runs/track3-coding-agent/coder-fullloss-lora",
+  "merged_model_dir": "/home/hanwen/ml-lab/runs/track3-coding-agent/coder-full_loss-merged"
+}

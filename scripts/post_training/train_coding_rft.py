@@ -31,10 +31,10 @@ os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from unsloth import FastLanguageModel  # noqa: E402
-import torch  # noqa: E402
 from datasets import Dataset  # noqa: E402
-from transformers import Trainer, TrainingArguments  # noqa: E402
+from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training  # noqa: E402
+import torch  # noqa: E402
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, Trainer, TrainingArguments  # noqa: E402
 
 from loss_mask_collator import (  # noqa: E402
     IGNORE_INDEX,
@@ -208,15 +208,43 @@ def main() -> int:
     t0 = time.monotonic()
 
     with VramMonitor(interval_s=1.0) as vmon:
-        model, tokenizer = FastLanguageModel.from_pretrained(
-            model_name=model_source,
-            max_seq_length=args.max_seq_length,
-            dtype=torch.bfloat16,
-            load_in_4bit=True,
-            local_files_only=True,
-        )
+        tokenizer = AutoTokenizer.from_pretrained(model_source, local_files_only=True)
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
+
+        bnb_config = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.bfloat16,
+        )
+        try:
+            model = AutoModelForCausalLM.from_pretrained(
+                model_source,
+                quantization_config=bnb_config,
+                dtype=torch.bfloat16,
+                device_map={"": 0},
+                low_cpu_mem_usage=True,
+                local_files_only=True,
+            )
+        except TypeError:
+            model = AutoModelForCausalLM.from_pretrained(
+                model_source,
+                quantization_config=bnb_config,
+                torch_dtype=torch.bfloat16,
+                device_map={"": 0},
+                low_cpu_mem_usage=True,
+                local_files_only=True,
+            )
+        print(f"[train-rft] Base 4-bit model loaded in {time.monotonic() - t0:.1f}s (vram={query_nvidia_used_mb()} MiB)", flush=True)
+
+        model.config.use_cache = False
+        model = prepare_model_for_kbit_training(
+            model,
+            use_gradient_checkpointing=True,
+            gradient_checkpointing_kwargs={"use_reentrant": False},
+        )
+        model.enable_input_require_grads()
 
         train_ds, train_audit = prepare_encoded_dataset(tokenizer, train_raw, args.max_seq_length, args.mode)
         val_ds, val_audit = prepare_encoded_dataset(tokenizer, val_raw, args.max_seq_length, args.mode)
@@ -228,10 +256,13 @@ def main() -> int:
         (EVIDENCE_DIR / f"loss_mask_audit_{args.mode}.json").write_text(
             json.dumps(audit_payload, indent=2) + "\n", encoding="utf-8"
         )
-        print(f"[train-rft] Loss mask audit ({args.mode}): mean_masked_ratio={train_audit['mean_masked_ratio']}", flush=True)
+        print(
+            f"[train-rft] Loss mask audit ({args.mode}) in {time.monotonic() - t0:.1f}s: "
+            f"mean_masked_ratio={train_audit['mean_masked_ratio']}",
+            flush=True,
+        )
 
-        model = FastLanguageModel.get_peft_model(
-            model,
+        lora_cfg = LoraConfig(
             r=args.lora_r,
             lora_alpha=args.lora_alpha,
             target_modules=[
@@ -243,11 +274,12 @@ def main() -> int:
                 "up_proj",
                 "down_proj",
             ],
-            lora_dropout=0,
+            lora_dropout=0.0,
             bias="none",
-            use_gradient_checkpointing="unsloth",
-            random_state=args.seed,
+            task_type="CAUSAL_LM",
         )
+        model = get_peft_model(model, lora_cfg)
+        print(f"[train-rft] LoRA attached in {time.monotonic() - t0:.1f}s", flush=True)
 
         collator = ObservationLossMaskCollator(
             tokenizer=tokenizer,
@@ -264,6 +296,7 @@ def main() -> int:
             assert b0_masked >= 0.50, f"Batch-0 masked ratio unexpectedly low: {b0_masked:.3f}"
 
         steps_per_epoch = max(1, len(train_ds) // max(args.grad_accum, 1))
+        total_steps = max(1, steps_per_epoch * args.epochs)
         eval_steps = max(4, steps_per_epoch // 2)
 
         ta_sig = inspect.signature(TrainingArguments.__init__).parameters
@@ -276,13 +309,13 @@ def main() -> int:
             "max_steps": args.max_steps,
             "learning_rate": args.lr,
             "lr_scheduler_type": "cosine",
-            "warmup_ratio": 0.05,
+            "warmup_steps": max(2, int(0.05 * total_steps)),
             "bf16": True,
             "logging_steps": 4,
             "eval_steps": eval_steps,
             "save_strategy": "no",
             "optim": "paged_adamw_8bit",
-            "dataloader_num_workers": 2,
+            "dataloader_num_workers": 0,
             "report_to": "tensorboard",
             "seed": args.seed,
             "remove_unused_columns": False,
@@ -327,32 +360,26 @@ def main() -> int:
         merged_dir_str = ""
         if args.merge_merged:
             merged_dir = args.out_root / ("coder-rft-merged" if args.mode == "assistant_only" else f"coder-{args.mode}-merged")
-            del trainer
+            del trainer, model
             gc.collect()
             torch.cuda.empty_cache()
+            print(f"[train-rft] Merging LoRA adapter into CPU BF16 weights -> {merged_dir}", flush=True)
             try:
-                model.save_pretrained_merged(str(merged_dir), tokenizer, save_method="merged_16bit")
-                merged_dir_str = str(merged_dir)
-            except Exception as exc:
-                print(f"[train-rft] Unsloth GPU merge skipped ({exc}); trying CPU PEFT merge...", flush=True)
-                del model
-                gc.collect()
-                torch.cuda.empty_cache()
-                from peft import AutoPeftModelForCausalLM
-
-                cpu_model = AutoPeftModelForCausalLM.from_pretrained(
-                    str(lora_dir),
-                    torch_dtype=torch.bfloat16,
-                    device_map="cpu",
-                    local_files_only=True,
+                base_cpu = AutoModelForCausalLM.from_pretrained(
+                    model_source, dtype=torch.bfloat16, device_map="cpu", local_files_only=True
                 )
-                merged_cpu = cpu_model.merge_and_unload()
-                merged_dir.mkdir(parents=True, exist_ok=True)
-                merged_cpu.save_pretrained(str(merged_dir), safe_serialization=True)
-                tokenizer.save_pretrained(str(merged_dir))
-                merged_dir_str = str(merged_dir)
-                del cpu_model, merged_cpu
-                gc.collect()
+            except TypeError:
+                base_cpu = AutoModelForCausalLM.from_pretrained(
+                    model_source, torch_dtype=torch.bfloat16, device_map="cpu", local_files_only=True
+                )
+            peft_cpu = PeftModel.from_pretrained(base_cpu, str(lora_dir))
+            merged_cpu = peft_cpu.merge_and_unload()
+            merged_dir.mkdir(parents=True, exist_ok=True)
+            merged_cpu.save_pretrained(str(merged_dir), safe_serialization=True)
+            tokenizer.save_pretrained(str(merged_dir))
+            merged_dir_str = str(merged_dir)
+            del base_cpu, peft_cpu, merged_cpu
+            gc.collect()
 
     elapsed_s = round(time.monotonic() - t0, 2)
     peak_alloc_gib = round(torch.cuda.max_memory_allocated() / (1024**3), 3)
