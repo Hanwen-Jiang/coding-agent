@@ -135,14 +135,25 @@ def test_dead_loop_pruning_removes_duplicate_reads_and_bad_retries() -> None:
     noisy_msgs.insert(9, {"role": "tool", "tool_call_id": "b2", "name": "apply_patch", "content": "bad_structured_output"})
     noisy_msgs.insert(10, {"role": "assistant", "content": "<tool_response>\nfake pass\n</tool_response>"})
 
-    cleaned, pruned = prune_dead_loops(noisy_msgs, max_turns=12)
-    assert pruned >= 5
-    # Duplicate repo_read should appear only once; second bad_structured_output + hallucination gone.
+    cleaned, pruned = prune_dead_loops(noisy_msgs, max_turns=16)
+    assert pruned >= 6
+    # Duplicate repo_read + ALL bad_structured_output loops + hallucinated <tool_response> must be gone.
     read_calls = [
         m for m in cleaned if m.get("role") == "assistant" and any(tc["function"]["name"] == "repo_read" for tc in m.get("tool_calls", []))
     ]
     assert len(read_calls) == 1
+    assert not any("bad_structured_output" in str(m.get("content", "")) for m in cleaned)
     assert not any("<tool_response>" in str(m.get("content", "")) for m in cleaned if m.get("role") == "assistant")
+
+    # Strict turn cap trimming must drop whole units and never orphan a tool response.
+    capped, cap_pruned = prune_dead_loops(noisy_msgs, max_turns=6)
+    assert cap_pruned >= 6
+    for idx_m, m in enumerate(capped):
+        if m.get("role") == "tool":
+            assert idx_m > 0 and (
+                (capped[idx_m - 1].get("role") == "assistant" and capped[idx_m - 1].get("tool_calls"))
+                or capped[idx_m - 1].get("role") == "tool"
+            )
 
 
 def test_clean_trajectories_end_to_end_gates() -> None:

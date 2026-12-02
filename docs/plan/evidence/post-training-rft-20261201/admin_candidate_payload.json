@@ -1,0 +1,115 @@
+{
+  "candidate_id": "cand_coder_qwen3_8b_rft_20261201",
+  "target_kind": "model_profile_post_train",
+  "target_name": "local/cand-coder-qwen3-8b-rft@2026-12",
+  "baseline_version": "zero-shot-v1",
+  "base_model": "Qwen/Qwen3-8B",
+  "method": "rft",
+  "adapter_ref": "/home/hanwen/ml-lab/runs/track3-coding-agent/coder-rft-lora",
+  "eval_set_hash": "f27048bb0c55acfc0e0b3fede9c0931a03a05656868157aa6fe570241d8671b2",
+  "baseline_document": {
+    "id": "local/cand-coder-qwen3-8b-rft@2026-12",
+    "vendor": "qwen",
+    "model": "Qwen/Qwen3-8B",
+    "class": "small",
+    "tiers": [
+      {
+        "name": "low",
+        "effort": "",
+        "thinking_budget": 0
+      }
+    ],
+    "capabilities": [
+      "generate",
+      "structured",
+      "tools",
+      "stream"
+    ],
+    "cost": {
+      "in_per_m": 0.05,
+      "out_per_m": 0.12,
+      "cache_read_per_m": 0.01
+    },
+    "constraints": {
+      "context_window": 8192,
+      "max_output": 2048
+    },
+    "freshness": {
+      "price_at": "2026-12-01"
+    }
+  },
+  "candidate_document": {
+    "id": "local/cand-coder-qwen3-8b-rft@2026-12",
+    "vendor": "qwen",
+    "model": "cand-coder-rft",
+    "class": "small",
+    "tiers": [
+      {
+        "name": "low",
+        "effort": "",
+        "thinking_budget": 0
+      }
+    ],
+    "capabilities": [
+      "generate",
+      "structured",
+      "tools",
+      "stream"
+    ],
+    "cost": {
+      "in_per_m": 0.05,
+      "out_per_m": 0.12,
+      "cache_read_per_m": 0.01
+    },
+    "constraints": {
+      "context_window": 8192,
+      "max_output": 2048
+    },
+    "freshness": {
+      "price_at": "2026-12-01"
+    }
+  },
+  "metrics_json": {
+    "eval_set_name": "coding-agent-track3-holdout-50",
+    "samples": 50,
+    "contaminated": false,
+    "report_ref": "docs/plan/evidence/post-training-rft-20261201/eval_subtask_routing_results.json",
+    "baseline_metrics": {
+      "pass_rate": 0.1333,
+      "bfcl_rate": 1.0,
+      "schema_compliance_rate": 1.0,
+      "step_success_rate": 0.6243,
+      "obs_hallucination_rate": 0.0,
+      "avg_wasted_turns": 0.633,
+      "latency_p95_ms": 8001.5,
+      "cost_per_task_usd": 0.000323
+    },
+    "ablation_metrics": {
+      "pass_rate": 0.3,
+      "bfcl_rate": 1.0,
+      "schema_compliance_rate": 1.0,
+      "step_success_rate": 0.65,
+      "obs_hallucination_rate": 0.02,
+      "avg_wasted_turns": 0.233,
+      "latency_p95_ms": 8991.5,
+      "cost_per_task_usd": 0.000294
+    },
+    "candidate_metrics": {
+      "pass_rate": 0.2333,
+      "bfcl_rate": 1.0,
+      "schema_compliance_rate": 1.0,
+      "step_success_rate": 0.7102,
+      "obs_hallucination_rate": 0.0,
+      "avg_wasted_turns": 0.867,
+      "latency_p95_ms": 8433.8,
+      "cost_per_task_usd": 0.000315
+    }
+  },
+  "matrix_report": {
+    "gate": {
+      "passed": true,
+      "baseline_pass_rate": 0.1333,
+      "candidate_pass_rate": 0.2333
+    }
+  }
+}

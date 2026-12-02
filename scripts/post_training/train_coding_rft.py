@@ -32,7 +32,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from datasets import Dataset  # noqa: E402
-from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training  # noqa: E402
+from peft import LoraConfig, PeftModel, get_peft_model  # noqa: E402
 import torch  # noqa: E402
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, Trainer, TrainingArguments  # noqa: E402
 
@@ -47,7 +47,7 @@ REPO_ROOT = SCRIPT_DIR.parents[1]
 ML_RUN_DIR = Path("/home/hanwen/ml-lab/runs/track3-coding-agent")
 DATASETS_DIR = ML_RUN_DIR / "datasets"
 EVIDENCE_DIR = REPO_ROOT / "docs" / "plan" / "evidence" / "post-training-rft-20261201"
-DEFAULT_BASE_MODEL = "Qwen/Qwen2.5-Coder-7B-Instruct"
+DEFAULT_BASE_MODEL = "Qwen/Qwen3-8B"
 
 
 def query_nvidia_used_mb() -> int:
@@ -239,11 +239,7 @@ def main() -> int:
         print(f"[train-rft] Base 4-bit model loaded in {time.monotonic() - t0:.1f}s (vram={query_nvidia_used_mb()} MiB)", flush=True)
 
         model.config.use_cache = False
-        model = prepare_model_for_kbit_training(
-            model,
-            use_gradient_checkpointing=True,
-            gradient_checkpointing_kwargs={"use_reentrant": False},
-        )
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
         model.enable_input_require_grads()
 
         train_ds, train_audit = prepare_encoded_dataset(tokenizer, train_raw, args.max_seq_length, args.mode)

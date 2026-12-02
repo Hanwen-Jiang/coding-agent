@@ -258,7 +258,7 @@ def truncate_observation(text: str, max_lines: int = 80, max_chars: int = 3600) 
     return joined
 
 
-def prune_dead_loops(messages: list[dict[str, Any]], max_turns: int = 12) -> tuple[list[dict[str, Any]], int]:
+def prune_dead_loops(messages: list[dict[str, Any]], max_turns: int = 16) -> tuple[list[dict[str, Any]], int]:
     """Prune hallucinated tool-less observations, duplicate read/grep calls, and >=2 identical bad retries."""
     pruned = 0
     # First pair assistant+tool blocks vs standalone messages.
@@ -318,22 +318,21 @@ def prune_dead_loops(messages: list[dict[str, Any]], max_turns: int = 12) -> tup
                         continue
                     seen_reads.add(sig)
 
-            # Detect repeated identical error / bad_structured_output loops (>= 2 occurrences -> prune).
+            # Prune ALL bad_structured_output / _bad_loop / PATCH_ERROR / SyntaxError units from positive RFT traces.
             obs_text = "\n".join(str(m.get("content", "")) for m in unit[1:])
             if "bad_structured_output" in obs_text or head.get("_bad_loop"):
-                err_key = hashlib.sha256(obs_text.encode("utf-8")).hexdigest()[:16]
-                error_counts[err_key] = error_counts.get(err_key, 0) + 1
-                if error_counts[err_key] >= 2:
-                    pruned += len(unit)
-                    continue
+                pruned += len(unit)
+                continue
             if "PATCH_ERROR:" in obs_text or "SyntaxError" in obs_text:
-                err_key = hashlib.sha256((str(tcs) + obs_text).encode("utf-8")).hexdigest()[:16]
-                error_counts[err_key] = error_counts.get(err_key, 0) + 1
-                if error_counts[err_key] >= 2:
-                    pruned += len(unit)
-                    continue
+                pruned += len(unit)
+                continue
 
         kept_units.append(unit)
+
+    # Unit-aware turn-cap trimming: never split an (assistant tool_calls, tool responses) unit.
+    while sum(len(u) for u in kept_units) > max_turns and len(kept_units) > 3:
+        dropped = kept_units.pop(2)
+        pruned += len(dropped)
 
     flat: list[dict[str, Any]] = []
     for unit in kept_units:
@@ -341,13 +340,12 @@ def prune_dead_loops(messages: list[dict[str, Any]], max_turns: int = 12) -> tup
             m.pop("_bad_loop", None)
             flat.append(m)
 
-    # Enforce <= max_turns while preserving system, first user, and final assistant.
-    if len(flat) > max_turns:
-        excess = len(flat) - max_turns
-        # Trim middle non-essential read turns if needed.
-        trimmed = flat[:2] + flat[2 + excess :]
-        pruned += excess
-        flat = trimmed
+    for idx_m, m in enumerate(flat):
+        if m.get("role") == "tool":
+            assert idx_m > 0 and (
+                (flat[idx_m - 1].get("role") == "assistant" and flat[idx_m - 1].get("tool_calls"))
+                or flat[idx_m - 1].get("role") == "tool"
+            ), f"Orphaned tool message at index {idx_m}"
 
     return flat, pruned
 
@@ -355,7 +353,7 @@ def prune_dead_loops(messages: list[dict[str, Any]], max_turns: int = 12) -> tup
 def clean_trajectories(
     raw_records: list[dict[str, Any]],
     firewall: ContaminationFirewall | None = None,
-    max_turns: int = 12,
+    max_turns: int = 16,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     """Run all 4 RFT cleaning filters and return (train, val, negatives, stats)."""
     fw = firewall or ContaminationFirewall()
@@ -1743,7 +1741,7 @@ def main() -> int:
 
     raw_records = build_raw_flywheel_corpus(seed=args.seed, variants_per_repo=args.variants_per_repo)
     firewall = ContaminationFirewall()
-    train_rows, val_rows, neg_rows, stats = clean_trajectories(raw_records, firewall=firewall, max_turns=12)
+    train_rows, val_rows, neg_rows, stats = clean_trajectories(raw_records, firewall=firewall, max_turns=16)
 
     if args.admin_export_jsonl and args.admin_export_jsonl.exists():
         admin_lines = [

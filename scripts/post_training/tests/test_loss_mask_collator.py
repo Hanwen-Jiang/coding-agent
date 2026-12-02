@@ -280,6 +280,10 @@ def test_three_round_observation_tokens_are_all_masked_to_minus_100(use_real_qwe
     ):
         assert expected in joined_supervised, f"Missing expected assistant span {expected!r}"
 
+    # Tool-call arguments must render as JSON objects, never double-encoded JSON strings.
+    assert '"arguments": {"pattern": "calculate_tax"}' in joined_supervised
+    assert '\\"pattern\\"' not in joined_supervised
+
     # Zero leakage of system prompt, user prompt, adversarial file observation, or pytest stdout!
     for forbidden in (
         "SYSTEM_GUARD_SECRET_MARKER",

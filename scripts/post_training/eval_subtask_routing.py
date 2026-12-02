@@ -43,7 +43,7 @@ REPO_ROOT = SCRIPT_DIR.parents[1]
 ML_RUN_DIR = Path("/home/hanwen/ml-lab/runs/track3-coding-agent")
 EVIDENCE_DIR = REPO_ROOT / "docs" / "plan" / "evidence" / "post-training-rft-20261201"
 VLLM_BIN = "/home/hanwen/ml-lab/.venv-vllm/bin/vllm"
-BASE_MODEL = "Qwen/Qwen2.5-Coder-7B-Instruct"
+BASE_MODEL = "Qwen/Qwen3-8B"
 HOST = "127.0.0.1"
 PORT = 18000
 
@@ -598,8 +598,12 @@ def evaluate_holdout_arm(client: OpenAI, model_name: str, specs: list[HoldoutBug
             hallucinated = False
             ep_schema_ok = True
             ep_t0 = time.monotonic()
+            ep_tool_calls = 0
+            ep_turns = 0
+            first_turn_snippet = ""
 
             for turn in range(8):
+                ep_turns += 1
                 t_call = time.monotonic()
                 resp = client.chat.completions.create(
                     model=model_name,
@@ -615,6 +619,8 @@ def evaluate_holdout_arm(client: OpenAI, model_name: str, specs: list[HoldoutBug
 
                 msg = resp.choices[0].message
                 content = msg.content or ""
+                if turn == 0:
+                    first_turn_snippet = content[:240]
                 if _has_obs_hallucination(content):
                     hallucinated = True
 
@@ -634,6 +640,7 @@ def evaluate_holdout_arm(client: OpenAI, model_name: str, specs: list[HoldoutBug
                     }
                 )
                 for c in calls:
+                    ep_tool_calls += 1
                     total_tool_calls += 1
                     sig = (c["name"], c["arguments"])
                     if c["name"] in ("repo_read", "repo_grep"):
@@ -674,12 +681,16 @@ def evaluate_holdout_arm(client: OpenAI, model_name: str, specs: list[HoldoutBug
                     "schema_ok": ep_schema_ok,
                     "wasted_turns": wasted,
                     "obs_hallucination": hallucinated,
+                    "num_turns": ep_turns,
+                    "tool_calls_count": ep_tool_calls,
+                    "first_turn_snippet": first_turn_snippet,
                     "elapsed_ms": round((time.monotonic() - ep_t0) * 1000.0, 1),
                 }
             )
 
     bfcl_ok = 0
     bfcl_hallucinations = 0
+    bfcl_sample_failures: list[dict[str, Any]] = []
     for case in bfcl:
         t_call = time.monotonic()
         resp = client.chat.completions.create(
@@ -716,6 +727,15 @@ def evaluate_holdout_arm(client: OpenAI, model_name: str, specs: list[HoldoutBug
                 ok = False
         if ok:
             bfcl_ok += 1
+        elif len(bfcl_sample_failures) < 3:
+            bfcl_sample_failures.append(
+                {
+                    "id": case["id"],
+                    "expected_tool": case["expected_tool"],
+                    "content_snippet": content[:240],
+                    "raw_calls": calls[:2],
+                }
+            )
 
     sorted_lat = sorted(latencies_ms) if latencies_ms else [0.0]
     p50 = sorted_lat[len(sorted_lat) // 2]
@@ -740,6 +760,7 @@ def evaluate_holdout_arm(client: OpenAI, model_name: str, specs: list[HoldoutBug
         "prompt_tokens": total_prompt_toks,
         "completion_tokens": total_comp_toks,
         "cost_per_task_usd": round(cost_per_task, 6),
+        "bfcl_sample_failures": bfcl_sample_failures,
         "tasks": task_results,
     }
 
@@ -795,7 +816,24 @@ def terminate_process_group(proc: subprocess.Popen[bytes] | subprocess.Popen[str
     proc.wait(timeout=30)
 
 
-def launch_and_wait_vllm(cmd: list[str], log_path: Path, expected_models: list[str], timeout_s: float = 900.0) -> tuple[subprocess.Popen[str], Any]:
+def prefetch_safetensors(model_dir: str) -> None:
+    """Sequentially read *.safetensors shards into OS page cache to avoid WSL2 mmap stalls."""
+    root = Path(model_dir)
+    if not root.is_dir():
+        return
+    t0 = time.monotonic()
+    total_bytes = 0
+    for shard in sorted(root.glob("*.safetensors")):
+        with shard.open("rb") as fp:
+            while chunk := fp.read(8 * 1024 * 1024):
+                total_bytes += len(chunk)
+    print(
+        f"[eval] Prefetched {total_bytes / (1024**2):.1f} MiB safetensors from {root.name} in {time.monotonic() - t0:.1f}s",
+        flush=True,
+    )
+
+
+def launch_and_wait_vllm(cmd: list[str], log_path: Path, expected_models: list[str], timeout_s: float = 1800.0) -> tuple[subprocess.Popen[str], Any]:
     env = os.environ.copy()
     env.setdefault("HF_HOME", "/home/hanwen/ml-lab/hf-cache")
     env.setdefault("HUGGINGFACE_HUB_CACHE", "/home/hanwen/ml-lab/hf-cache/hub")
@@ -869,10 +907,12 @@ def main() -> int:
         "--dtype", "bfloat16",
         "--quantization", "fp8_per_tensor",
         "--max-model-len", "8192",
-        "--gpu-memory-utilization", "0.78",
-        "--kv-cache-memory-bytes", "1073741824",
+        "--gpu-memory-utilization", "0.80",
+        "--kv-cache-memory-bytes", "1610612736",
         "--max-num-seqs", "2",
         "--max-num-batched-tokens", "4096",
+        "--default-chat-template-kwargs", '{"enable_thinking": false}',
+        "--generation-config", "vllm",
         "--enforce-eager",
         "--enable-auto-tool-choice",
         "--tool-call-parser", "hermes",
@@ -881,6 +921,7 @@ def main() -> int:
         cmd_fp8_lora.extend(["--enable-lora", "--max-loras", str(len(lora_modules)), "--max-lora-rank", "16", "--lora-modules", *lora_modules])
 
     log_path = ML_RUN_DIR / "vllm_eval_server.log"
+    prefetch_safetensors(base_snapshot)
     try:
         proc, log_fp = launch_and_wait_vllm(cmd_fp8_lora, log_path, [m for _, m in served_arms])
         try:
@@ -893,6 +934,10 @@ def main() -> int:
             terminate_process_group(proc)
             log_fp.close()
     except (RuntimeError, TimeoutError) as exc:
+        if not args.rft_merged.exists():
+            raise RuntimeError(
+                f"FP8+LoRA launch failed ({exc}) and sequential fallback requires merged weights at {args.rft_merged}"
+            ) from exc
         print(f"[eval] FP8+LoRA combined launch failed ({exc}); falling back to sequential FP8 merged serving...", flush=True)
         serving_mode = "fp8_sequential"
         seq_targets = [("zero_shot", base_snapshot, args.base_model)]
@@ -909,7 +954,7 @@ def main() -> int:
                 "--quantization", "fp8_per_tensor",
                 "--max-model-len", "8192",
                 "--gpu-memory-utilization", "0.78",
-                "--kv-cache-memory-bytes", "1073741824",
+                "--kv-cache-memory-bytes", "1610612736",
                 "--max-num-seqs", "2",
                 "--max-num-batched-tokens", "4096",
                 "--enforce-eager",
@@ -979,16 +1024,16 @@ def main() -> int:
         and rft_arm.get("schema_compliance_rate", 0.0) + 0.01 >= base_arm.get("schema_compliance_rate", 0.0)
     )
     admin_candidate = {
-        "candidate_id": "cand_coder_qwen25_7b_rft_20261201",
+        "candidate_id": "cand_coder_qwen3_8b_rft_20261201",
         "target_kind": "model_profile_post_train",
-        "target_name": "local/cand-coder-qwen25-7b-rft@2026-12",
+        "target_name": "local/cand-coder-qwen3-8b-rft@2026-12",
         "baseline_version": "zero-shot-v1",
         "base_model": args.base_model,
         "method": "rft",
         "adapter_ref": str(args.rft_merged if args.rft_merged.exists() else args.rft_lora),
         "eval_set_hash": eval_set_hash,
         "baseline_document": {
-            "id": "local/cand-coder-qwen25-7b-rft@2026-12",
+            "id": "local/cand-coder-qwen3-8b-rft@2026-12",
             "vendor": "qwen",
             "model": args.base_model,
             "class": "small",
@@ -999,7 +1044,7 @@ def main() -> int:
             "freshness": {"price_at": "2026-12-01"},
         },
         "candidate_document": {
-            "id": "local/cand-coder-qwen25-7b-rft@2026-12",
+            "id": "local/cand-coder-qwen3-8b-rft@2026-12",
             "vendor": "qwen",
             "model": "cand-coder-rft",
             "class": "small",

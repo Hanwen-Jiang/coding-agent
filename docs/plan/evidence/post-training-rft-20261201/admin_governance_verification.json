@@ -1,0 +1,20 @@
+{
+  "coding_web_port": 8095,
+  "csp_header": "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self'; script-src 'self'; connect-src 'self'",
+  "candidate_id": "cand_coder_qwen3_8b_rft_20261201",
+  "target_name": "local/cand-coder-qwen3-8b-rft@2026-12",
+  "import_status": "pending_approval",
+  "promoted_status": "promoted",
+  "promoted_version": "v1",
+  "rolled_back_status": "rolled_back",
+  "rollback_version": "v2",
+  "registry_publish_calls": 2,
+  "registry_promote_calls": 2,
+  "trajectory_export_redacted": true,
+  "audit_actions": [
+    "export_trajectories",
+    "rollback",
+    "promote",
+    "import"
+  ]
+}

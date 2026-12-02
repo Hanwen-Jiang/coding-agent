@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
+import json
 from typing import Any, Sequence
 
 
@@ -47,14 +48,41 @@ def _render_chat(
     messages: list[dict[str, Any]],
     tools: list[dict[str, Any]] | None = None,
 ) -> str:
-    kwargs: dict[str, Any] = {"tokenize": False, "add_generation_prompt": False}
+    kwargs: dict[str, Any] = {
+        "tokenize": False,
+        "add_generation_prompt": False,
+        "enable_thinking": False,
+    }
     if tools:
         kwargs["tools"] = tools
     try:
         return tokenizer.apply_chat_template(messages, **kwargs)
     except TypeError:
-        kwargs.pop("tools", None)
-        return tokenizer.apply_chat_template(messages, **kwargs)
+        kwargs.pop("enable_thinking", None)
+        try:
+            return tokenizer.apply_chat_template(messages, **kwargs)
+        except TypeError:
+            kwargs.pop("tools", None)
+            return tokenizer.apply_chat_template(messages, **kwargs)
+
+
+def _normalize_tool_calls(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Decode JSON-string function.arguments into dicts so Qwen ChatML |tojson emits objects."""
+    normalized = copy.deepcopy(messages)
+    for msg in normalized:
+        for tc in msg.get("tool_calls") or []:
+            fn = tc.get("function") if isinstance(tc, dict) else None
+            if not isinstance(fn, dict):
+                continue
+            args = fn.get("arguments")
+            if isinstance(args, str):
+                try:
+                    parsed = json.loads(args)
+                    if isinstance(parsed, dict):
+                        fn["arguments"] = parsed
+                except json.JSONDecodeError:
+                    pass
+    return normalized
 
 
 def compute_assistant_char_spans(
@@ -68,9 +96,10 @@ def compute_assistant_char_spans(
     message/tool contents are neutralized before scanning structural turn delimiters, so
     adversarial source files read via `repo_read` cannot break turn boundary parsing.
     """
-    full_text = _render_chat(tokenizer, messages, tools=tools)
+    norm_messages = _normalize_tool_calls(messages)
+    full_text = _render_chat(tokenizer, norm_messages, tools=tools)
     shadow_msgs = []
-    for m in messages:
+    for m in norm_messages:
         mc = copy.deepcopy(m)
         if "content" in mc and mc["content"] is not None:
             mc["content"] = _sanitize_obj(mc["content"])
@@ -113,6 +142,9 @@ def compute_assistant_char_spans(
         turn_end = end_marker + len(_IM_END)
 
         if role == "assistant":
+            think_prefix = "<think>\n\n</think>\n\n"
+            if shadow_text.startswith(think_prefix, body_start):
+                body_start += len(think_prefix)
             spans.append((body_start, turn_end))
 
         cursor = turn_end

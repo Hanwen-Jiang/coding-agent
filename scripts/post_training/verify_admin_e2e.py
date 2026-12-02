@@ -58,7 +58,7 @@ class _MockRegistryState:
         self.promoted: list[dict[str, Any]] = []
 
 
-def _start_mock_registry(state: _MockRegistryState) -> ThreadingHTTPServer:
+def _start_mock_registry(state: _MockRegistryState, target_name: str) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:
             return
@@ -90,7 +90,7 @@ def _start_mock_registry(state: _MockRegistryState) -> ThreadingHTTPServer:
                     {
                         "modelProfiles": [
                             {
-                                "id": "local/cand-coder-qwen25-7b-rft@2026-12",
+                                "id": target_name,
                                 "version": f"v{len(state.promoted)}" if state.promoted else "v0",
                                 "state": "RELEASE_STATE_DEFAULT",
                             }
@@ -157,7 +157,7 @@ def main() -> int:
         ).strip()
 
         reg_state = _MockRegistryState()
-        mock_srv = _start_mock_registry(reg_state)
+        mock_srv = _start_mock_registry(reg_state, cand_payload["target_name"])
         mock_url = f"http://127.0.0.1:{mock_srv.server_address[1]}"
         web_port = _free_port(8095)
         web_url = f"http://127.0.0.1:{web_port}"

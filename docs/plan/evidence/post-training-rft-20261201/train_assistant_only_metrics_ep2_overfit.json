@@ -1,0 +1,117 @@
+{
+  "mode": "assistant_only",
+  "base_model": "Qwen/Qwen3-8B",
+  "resolved_snapshot": "/home/hanwen/ml-lab/hf-cache/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218",
+  "resolved_adapter_base": "/home/hanwen/ml-lab/hf-cache/hub/models--Qwen--Qwen3-8B/snapshots/b968826d9c46dd6066d109eabc6255188de91218",
+  "device_name": "NVIDIA GeForce RTX 4080",
+  "train_samples": 276,
+  "val_samples": 36,
+  "epochs": 2,
+  "global_step": 70,
+  "train_loss": 0.16591,
+  "final_eval_loss": 0.15441,
+  "mean_masked_ratio": 0.6709,
+  "step_losses": [
+    {
+      "step": 4,
+      "loss": 1.5805
+    },
+    {
+      "step": 8,
+      "loss": 0.62073
+    },
+    {
+      "step": 12,
+      "loss": 0.28228
+    },
+    {
+      "step": 16,
+      "loss": 0.14946
+    },
+    {
+      "step": 20,
+      "loss": 0.08181
+    },
+    {
+      "step": 24,
+      "loss": 0.05202
+    },
+    {
+      "step": 28,
+      "loss": 0.04031
+    },
+    {
+      "step": 32,
+      "loss": 0.0297
+    },
+    {
+      "step": 36,
+      "loss": 0.01898
+    },
+    {
+      "step": 40,
+      "loss": 0.01001
+    },
+    {
+      "step": 44,
+      "loss": 0.01056
+    },
+    {
+      "step": 48,
+      "loss": 0.00556
+    },
+    {
+      "step": 52,
+      "loss": 0.00503
+    },
+    {
+      "step": 56,
+      "loss": 0.00434
+    },
+    {
+      "step": 60,
+      "loss": 0.0039
+    },
+    {
+      "step": 64,
+      "loss": 0.00346
+    },
+    {
+      "step": 68,
+      "loss": 0.00302
+    }
+  ],
+  "eval_losses": [
+    {
+      "step": 17,
+      "eval_loss": 0.14516
+    },
+    {
+      "step": 34,
+      "eval_loss": 0.13233
+    },
+    {
+      "step": 51,
+      "eval_loss": 0.14581
+    },
+    {
+      "step": 68,
+      "eval_loss": 0.15398
+    },
+    {
+      "step": 70,
+      "eval_loss": 0.15441
+    },
+    {
+      "step": 70,
+      "eval_loss": 0.15441
+    }
+  ],
+  "peak_allocated_gib": 8.683,
+  "peak_reserved_gib": 9.326,
+  "vram_before_mb": 1482,
+  "vram_peak_total_mb": 11342,
+  "elapsed_seconds": 646.78,
+  "lora_adapter_dir": "/home/hanwen/ml-lab/runs/track3-coding-agent/coder-rft-lora",
+  "merged_model_dir": ""
+}
