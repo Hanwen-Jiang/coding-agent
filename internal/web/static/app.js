@@ -1787,14 +1787,16 @@ function renderApp() {
     } else if (state.scrollAutoFollow) {
       state.scrollAutoFollow = false;
     }
+    syncTurnMinimapActive();
   }, { passive: true });
   const composing = state.view === "session" && !!state.project;
   ui.dock = composing ? dock() : null;
   if (!composing) { ui.composer = null; ui.input = null; }
+  ui.minimap = h("nav", { class: "turn-minimap hidden", "aria-label": "Turns" });
   ui.statusBody = h("div", { class: "status-body" });
   ui.root = h("div", { class: appClass() },
     ui.side,
-    ui.main = h("main", { class: "main" }, ui.topbar, ui.scroll, ui.dock),
+    ui.main = h("main", { class: "main" }, ui.topbar, ui.minimap, ui.scroll, ui.dock),
     h("aside", { class: "status" },
       h("div", { class: "status-head" }, h("span", { class: "h grow" }, t("status.panel")),
         h("button", { class: "btn ghost sm icon-only", title: t("status.hide"), onclick: toggleStatus }, icon("x", "sm"))),
@@ -3212,10 +3214,46 @@ function renderThread(stick = false) {
   else content = [state.tasks.map(turn), pendingTurn()];
   keepScroll(thread, () => thread.replaceChildren(h("div", { class: "thread" }, content)));
   if (landing && ui.dock) thread.querySelector(".start-composer-slot").append(ui.dock);
+  renderTurnMinimap();
   if (nearBottom) {
     thread.scrollTop = thread.scrollHeight;
     ui.composerModel?.update({ hasNewOutput: false });
   }
+  syncTurnMinimapActive();
+}
+
+function renderTurnMinimap() {
+  const nav = ui.minimap;
+  if (!nav) return;
+  if (state.view !== "session" || !state.project || state.tasks.length < 2) {
+    nav.className = "turn-minimap hidden";
+    nav.replaceChildren();
+    return;
+  }
+  nav.className = "turn-minimap";
+  nav.replaceChildren(...state.tasks.map((task) => h("button", {
+    type: "button",
+    className: "turn-dot",
+    "data-turn-target": task.id,
+    title: String(task.pending_message || task.message || "").slice(0, 72) || task.id,
+    "aria-label": String(task.pending_message || task.message || "").slice(0, 72) || task.id,
+    onclick: () => scrollToTurn(task.id),
+  })));
+}
+
+function syncTurnMinimapActive() {
+  const nav = ui.minimap, scroller = ui.scroll;
+  if (!nav || !scroller || nav.classList.contains("hidden")) return;
+  const dots = [...nav.querySelectorAll(".turn-dot")];
+  if (!dots.length) return;
+  const targetTop = scroller.getBoundingClientRect().top + scroller.clientHeight * 0.32;
+  let activeId = dots[0].getAttribute("data-turn-target");
+  for (const dot of dots) {
+    const id = dot.getAttribute("data-turn-target");
+    const el = document.getElementById("turn-" + id);
+    if (el && el.getBoundingClientRect().top <= targetTop) activeId = id;
+  }
+  for (const dot of dots) dot.classList.toggle("active", dot.getAttribute("data-turn-target") === activeId);
 }
 
 function renderTurn(taskId) {
@@ -3779,8 +3817,8 @@ function result(task, r) {
           if (sbase()) api("POST", `${sbase()}/tasks/${task.id}/feedback`, { vote: next }).catch(() => {});
         };
         group.append(
-          h("button", { type: "button", class: "btn ghost xs result-feedback", "data-feedback": "up", "aria-pressed": String(currentVote === "up"), title: t("feedback.up"), "aria-label": t("feedback.up"), onclick: () => toggleVote("up") }, "👍"),
-          h("button", { type: "button", class: "btn ghost xs result-feedback", "data-feedback": "down", "aria-pressed": String(currentVote === "down"), title: t("feedback.down"), "aria-label": t("feedback.down"), onclick: () => toggleVote("down") }, "👎"),
+          h("button", { type: "button", class: "btn ghost xs icon-only result-feedback", "data-feedback": "up", "aria-pressed": String(currentVote === "up"), title: t("feedback.up"), "aria-label": t("feedback.up"), onclick: () => toggleVote("up") }, icon("thumbUp", "xs")),
+          h("button", { type: "button", class: "btn ghost xs icon-only result-feedback", "data-feedback": "down", "aria-pressed": String(currentVote === "down"), title: t("feedback.down"), "aria-label": t("feedback.down"), onclick: () => toggleVote("down") }, icon("thumbDown", "xs")),
         );
         return group;
       })() : null,

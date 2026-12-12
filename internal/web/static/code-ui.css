@@ -960,6 +960,69 @@ dialog > .discovery-body { padding: 20px 24px; overflow-y: auto; max-height: 64d
 /* Main conversation reading axis */
 .main .thread { width: 100%; max-width: var(--thread-w); padding: 22px 24px 32px; }
 .main .turn { margin-bottom: 32px; scroll-margin-top: 20px; }
+.main .turn-minimap {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 6px 4px;
+  max-height: calc(100% - 140px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.main .turn-minimap::-webkit-scrollbar { display: none; }
+.main .turn-minimap.hidden { display: none; }
+.main .turn-minimap .turn-dot,
+.main .turn-minimap > button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: none;
+  width: 18px;
+  height: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+}
+.main .turn-minimap .turn-dot::before,
+.main .turn-minimap > button::before {
+  content: "";
+  display: block;
+  width: 10px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--faint);
+  transform-origin: right center;
+  transition: background-color var(--motion-fast) ease, transform var(--motion-fast) ease;
+}
+.main .turn-minimap .turn-dot:hover::before,
+.main .turn-minimap > button:hover::before {
+  background: var(--muted);
+  transform: scaleX(1.3);
+}
+.main .turn-minimap .turn-dot.active::before,
+.main .turn-minimap > button.active::before {
+  background: var(--text-2);
+  transform: scaleX(1.5);
+}
+.main .turn-minimap .turn-dot:focus-visible,
+.main .turn-minimap > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 1080px) {
+  .main .turn-minimap,
+  .turn-minimap { display: none; }
+}
 .main .msg-user { margin-bottom: 18px; gap: 0; }
 .main .msg-user .bubble {
   max-width: min(78%, 600px);

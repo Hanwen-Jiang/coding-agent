@@ -12,7 +12,7 @@ if(version!=='2.23.0')throw Error(`@gravity-ui/icons: expected 2.23.0, got ${ver
 
 // Application name -> Gravity UI icon.
 const MAP={
- plus:'plus', settings:'gear', send:'arrow-up', folder:'folder', folderOpen:'folder-open', branch:'code-fork', check:'check', x:'xmark',
+ plus:'plus', settings:'gear', send:'arrow-right', folder:'folder', folderOpen:'folder-open', branch:'code-fork', check:'check', x:'xmark',
  alert:'triangle-exclamation', info:'circle-info', chevron:'chevron-right', chevDown:'chevron-down', chevUp:'chevron-up',
  panelRight:'layout-side-content-right', panelLeft:'layout-side-content-left', file:'file', fileText:'file-text', fileCode:'file-code',
  trash:'trash-bin', download:'arrow-down-to-line', upload:'arrow-up-from-line', commit:'code-commit-horizontal', external:'arrow-up-right-from-square',
@@ -23,6 +23,7 @@ const MAP={
  queue:'bars-play', list:'list-ul', search:'magnifier', compose:'pencil-to-square', grid:'layout-cells-large', chat:'comment',
  lock:'lock', pullRequest:'code-pull-request', agents:'persons', paperclip:'paperclip', inspect:'sliders', database:'database',
  checkCircle:'circle-check', xCircle:'circle-xmark', archive:'archive', tree:'folder-tree',
+ thumbUp:'thumbs-up', thumbDown:'thumbs-down',
 };
 
 const out=[];
