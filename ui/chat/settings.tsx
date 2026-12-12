@@ -27,7 +27,7 @@ export function SettingsTabs(p: SettingsProps) {
   onSelectionChange={(key) => {if (String(key) !== p.selected) p.onSelect(String(key));}}>
   <Tabs.ListContainer className="settings-tab-bar">
    <Tabs.List aria-label={p.label}>
-    {p.sections.map((section) => <Tabs.Tab key={section.id} id={section.id} className="settings-tab">{section.label}<Tabs.Indicator/></Tabs.Tab>)}
+    {p.sections.map((section) => <Tabs.Tab key={section.id} id={section.id} className="settings-tab"><span>{section.label}</span><Tabs.Indicator/></Tabs.Tab>)}
    </Tabs.List>
   </Tabs.ListContainer>
   <Tabs.Panel key={p.selected} id={p.selected} className="settings-panel">

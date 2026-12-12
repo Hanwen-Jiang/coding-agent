@@ -15,7 +15,7 @@ export interface CommandProps {
 
 export function CommandPalette({open, icons, groups, labels, onOpenChange, onPick}: CommandProps) {
  return <Command>
-  <Command.Backdrop isOpen={open} onOpenChange={onOpenChange} variant="blur">
+  <Command.Backdrop className="pro-command-backdrop" isOpen={open} onOpenChange={onOpenChange} variant="blur">
    <Command.Container size="lg">
     <Command.Dialog aria-label={labels.title} className="pro-command" data-pro-component="Command">
      <Command.InputGroup>

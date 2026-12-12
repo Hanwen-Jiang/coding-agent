@@ -84,7 +84,7 @@ function SidebarBody(props: SidebarProps & {prefix: string; compact: boolean}) {
   <Sidebar.Content className="side-pro-content">
    {compact ? null : <Sidebar.Group>
     <Sidebar.GroupLabel>{labels.sessions}</Sidebar.GroupLabel>
-    {props.groups.length ? <Sidebar.Menu aria-label={labels.sessions} className="side-pro-tree" expandedKeys={expanded} onExpandedChange={expandedChange} onAction={treeAction} showGuideLines={false}>
+    {props.groups.length ? <Sidebar.Menu aria-label={labels.sessions} className="side-pro-tree" expandedKeys={expanded} onExpandedChange={expandedChange} onAction={treeAction} showGuideLines>
      {props.groups.map((g) => <Sidebar.MenuItem key={g.id} id={`${prefix}ws:${g.id}`} textValue={g.name} tooltipProps={{content: g.title, delay: 700, placement: 'right'}}>
       <Sidebar.MenuIcon><Mark mark={g.mark}/></Sidebar.MenuIcon>
       <Sidebar.MenuLabel>{g.name}<Sidebar.MenuTrigger><Sidebar.MenuIndicator/></Sidebar.MenuTrigger></Sidebar.MenuLabel>

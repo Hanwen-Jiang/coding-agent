@@ -19,7 +19,7 @@ function useLast<T>(value: T | null): T | null {
 function ConfirmDialog({request, onResult}: {request: ConfirmRequest | null; onResult(id: number, ok: boolean): void}) {
  const shown = useLast(request);
  if (!shown) return null;
- return <AlertDialog.Backdrop isOpen={!!request} isKeyboardDismissDisabled={false} onOpenChange={(open: boolean) => {if (!open && request) onResult(request.id, false);}}>
+ return <AlertDialog.Backdrop className="app-dialog-backdrop" isOpen={!!request} isKeyboardDismissDisabled={false} onOpenChange={(open: boolean) => {if (!open && request) onResult(request.id, false);}}>
   <AlertDialog.Container size="sm">
    <AlertDialog.Dialog className="app-dialog" data-pro-component="AlertDialog">
     <AlertDialog.Header>
@@ -43,7 +43,7 @@ function PromptDialog({request, onResult}: {request: PromptRequest | null; onRes
  useEffect(() => {if (request) setValue(request.value);}, [id]);
  if (!shown) return null;
  const submit = () => {const text = value.trim(); if (text) onResult(shown.id, text);};
- return <Modal.Backdrop isOpen={!!request} onOpenChange={(open: boolean) => {if (!open && request) onResult(request.id, null);}}>
+ return <Modal.Backdrop className="app-dialog-backdrop" isOpen={!!request} onOpenChange={(open: boolean) => {if (!open && request) onResult(request.id, null);}}>
   <Modal.Container size="sm">
    <Modal.Dialog className="app-dialog" data-pro-component="Modal">
     <Modal.CloseTrigger/>
@@ -58,7 +58,7 @@ function PromptDialog({request, onResult}: {request: PromptRequest | null; onRes
     </Modal.Body>
     <Modal.Footer>
      <Button variant="tertiary" onPress={() => onResult(shown.id, null)}>{shown.cancelLabel}</Button>
-     <Button isDisabled={!value.trim()} onPress={submit}>{shown.confirmLabel}</Button>
+     <Button variant="primary" isDisabled={!value.trim()} onPress={submit}>{shown.confirmLabel}</Button>
     </Modal.Footer>
    </Modal.Dialog>
   </Modal.Container>

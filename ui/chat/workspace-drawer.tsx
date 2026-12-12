@@ -38,7 +38,7 @@ export function WorkspaceDrawer(p: WorkspaceDrawerProps) {
      <Tabs.ListContainer className="ws-drawer-tab-bar">
       <Tabs.List aria-label={p.label}>
        {p.tabs.map((tab) => <Tabs.Tab key={tab.id} id={tab.id} className="dtab">
-        <Icon name={tab.icon}/>{tab.label}{tab.count ? <span className="n">{tab.count}</span> : null}<Tabs.Indicator/>
+        <Icon name={tab.icon}/><span>{tab.label}</span>{tab.count ? <span className="n tabular">{tab.count}</span> : null}<Tabs.Indicator/>
        </Tabs.Tab>)}
       </Tabs.List>
      </Tabs.ListContainer>

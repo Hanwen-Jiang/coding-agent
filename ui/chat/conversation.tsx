@@ -65,11 +65,11 @@ function PlanView({plan}:{plan:Plan}) {
  if(!plan.steps.length&&!plan.agents.length)return null;
  const doneCount=plan.steps.filter(s=>s.status==='done').length;
  return <div className="execution-plan">
-  {plan.steps.length>0&&<div className="plan"><div className="plan-head"><div className="plan-title">{plan.title}</div><span className="plan-progress">{doneCount}/{plan.steps.length}</span></div><ol className="plan-steps">
+  {plan.steps.length>0&&<div className="plan"><div className="plan-head"><div className="plan-title">{plan.title}</div><span className="plan-progress tabular">{doneCount}/{plan.steps.length}</span></div><ol className="plan-steps">
    {plan.steps.map(step=><li key={step.id} className={'plan-step'+(step.current?' current':'')} data-status={step.status} title={step.statusLabel} aria-label={`${step.title} · ${step.statusLabel}`}><span className="plan-mark">{step.status==='done'&&<Icon name="check" size="xs"/>}</span><span className="plan-text">{step.title}</span></li>)}
   </ol></div>}
   {plan.agents.length>0&&<div className="subagents"><div className="subagents-title">{plan.agentsTitle}</div>{plan.agents.map(agent=><div key={agent.id} className="subagent" data-node={agent.name} data-state={agent.state} title={agent.statusLabel} aria-label={`${agent.name} · ${agent.statusLabel}`}>
-   <span className="subagent-mark"/><span className="subagent-name">{agent.name}</span><span className="subagent-steps muted">{agent.label}</span>{agent.last&&<span className="subagent-last">{agent.last}</span>}
+   <span className="subagent-mark"/><span className="subagent-name">{agent.name}</span><span className="subagent-steps muted tabular">{agent.label}</span>{agent.last&&<span className="subagent-last">{agent.last}</span>}
   </div>)}</div>}
  </div>;
 }
@@ -103,7 +103,7 @@ function ToolRow({step,labels,onOpenFile}:{step:Step;labels:ConversationProps['l
   <ChatTool.Trigger aria-label={step.state==='output-error'?`${labels.failed}: ${step.label} ${step.target}`:undefined}>
    <span className="execution-row"><span ref={status} className="execution-status" data-settled={settled}><ChatTool.StatusIcon/></span><span className="execution-label">{step.label}</span>
     {step.target&&<span className="execution-target" title={step.target}>{step.target}</span>}
-    {step.duration&&<span className="execution-duration">{step.duration}</span>}
+    {step.duration&&<span className="execution-duration tabular">{step.duration}</span>}
    </span>
   </ChatTool.Trigger>
   <ChatTool.Content>
@@ -111,7 +111,7 @@ function ToolRow({step,labels,onOpenFile}:{step:Step;labels:ConversationProps['l
    {step.error&&<ChatTool.Error label={labels.failed} errorText={step.error}/>}
    {step.output&&<div className="flow-tool-section"><div className="flow-tool-section-label">{labels.output||'Output'}</div><pre className="flow-tool-output">{step.output}</pre></div>}
    {step.diff&&<div className="flow-tool-section"><div className="flow-tool-section-label">{labels.diff||'Diff'}</div><ToolDiffPreview diff={step.diff}/></div>}
-   {(step.detail||step.time)&&<div className="execution-meta">{step.detail&&<span>{step.detail}</span>}<time>{step.time}</time></div>}
+   {(step.detail||step.time)&&<div className="execution-meta">{step.detail&&<span>{step.detail}</span>}<time className="tabular">{step.time}</time></div>}
   </ChatTool.Content>
  </ChatTool>;
 }
@@ -128,7 +128,7 @@ function ToolGroup({part,labels,onOpenFile}:{part:Group;labels:ConversationProps
   <div className={'worklog pro-worklog'+(expanded?' open':'')} data-pro-component="ChainOfThought" data-running={part.running?'true':undefined}>
    <ChainOfThought isExpanded={expanded} onExpandedChange={setExpanded}>
     <ChainOfThought.Trigger className="worklog-head"><span className="execution-lead-icon" aria-hidden="true"><Icon name={part.running?'sparkles':'terminal'} size="xs"/></span><span className={'execution-summary'+(part.running?' ag-shimmer':'')}>{part.title}</span>
-     {failures.length>0&&<span className="execution-failures">{labels.failed} {failures.length}</span>}
+     {failures.length>0&&<span className="execution-failures tabular">{labels.failed} {failures.length}</span>}
     </ChainOfThought.Trigger>
     <ChainOfThought.Content className="execution-content">
      {part.plan&&<PlanView plan={part.plan}/>}

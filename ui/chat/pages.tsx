@@ -42,15 +42,15 @@ export function WorkspacesPage(p: WorkspacesProps) {
      </div>
     </Card.Header>
     <Card.Content className="pages-card-body">
-     <div className="pages-card-stats">
+     <div className="pages-card-stats tabular">
       <span>{w.sessions}</span>
-      {w.running ? <Chip className="run" color="accent" size="sm" variant="soft"><span className="spinner" aria-hidden="true"/>{w.running}</Chip> : null}
+      {w.running ? <Chip className="run tabular" color="accent" size="sm" variant="soft"><span className="spinner" aria-hidden="true"/>{w.running}</Chip> : null}
       {w.recentAgo ? <span className="pages-muted">{w.recentAgo}</span> : null}
      </div>
      {w.recent.length ? <ul className="pages-recent">
       {w.recent.map((s) => <li key={s.id}><button type="button" className="pages-recent-row" onClick={() => p.onOpenSession(w.id, s.id)}>
        {s.live ? <span className="spinner" aria-hidden="true"/> : <Icon d={p.icons.chat} size="xs"/>}
-       <span className="pages-recent-title">{s.title}</span><span className="pages-recent-when">{s.when}</span>
+       <span className="pages-recent-title">{s.title}</span><span className="pages-recent-when tabular">{s.when}</span>
       </button></li>)}
      </ul> : null}
     </Card.Content>
@@ -100,9 +100,9 @@ export function ActivityPage(p: ActivityProps) {
    {p.rows.map((row) => <ItemCard key={row.key} className="pages-row" role="button" tabIndex={0} variant="outline"
     onClick={() => p.onOpen(row.key)} onKeyDown={(event) => {if (event.key === 'Enter' && event.target === event.currentTarget) p.onOpen(row.key);}}>
     <ItemCard.Icon>{row.running ? <span className="spinner" aria-hidden="true"/> : <Icon d={p.icons.clock}/>}</ItemCard.Icon>
-    <ItemCard.Content><ItemCard.Title>{row.title}</ItemCard.Title><ItemCard.Description>{row.meta}</ItemCard.Description></ItemCard.Content>
+    <ItemCard.Content><ItemCard.Title>{row.title}</ItemCard.Title><ItemCard.Description className="tabular">{row.meta}</ItemCard.Description></ItemCard.Content>
     <ItemCard.Action onClick={(event) => event.stopPropagation()}>
-     <Chip className={row.tone || undefined} color={TONES[row.tone] || 'default'} size="sm" variant="soft">{row.status}</Chip>
+     <Chip className={[row.tone, 'tabular'].filter(Boolean).join(' ')} color={TONES[row.tone] || 'default'} size="sm" variant="soft">{row.status}</Chip>
      <Button size="sm" variant="outline" onPress={() => p.onStop(row.key)}><Icon d={p.icons.stop} size="xs"/>{p.labels.stop}</Button>
     </ItemCard.Action>
    </ItemCard>)}
@@ -140,11 +140,11 @@ export function EnvironmentsPage(p: EnvironmentsProps) {
      </Card.Header>
      <Card.Content className="pages-card-body">
       <div className="pages-chips">
-       {env.chips.map((chip, i) => <Chip key={i} className={[chip.tone, chip.mono ? 'mono' : ''].filter(Boolean).join(' ') || undefined} color={TONES[chip.tone || ''] || 'default'} size="sm" title={chip.title} variant="soft">
+       {env.chips.map((chip, i) => <Chip key={i} className={[chip.tone, chip.mono ? 'mono' : '', 'tabular'].filter(Boolean).join(' ')} color={TONES[chip.tone || ''] || 'default'} size="sm" title={chip.title} variant="soft">
         {chip.icon ? <Icon d={p.icons[chip.icon]} size="xs"/> : null}{chip.label}
        </Chip>)}
       </div>
-      <div className="pages-card-stats"><span className="pages-muted">{env.usage}</span></div>
+      <div className="pages-card-stats tabular"><span className="pages-muted">{env.usage}</span></div>
      </Card.Content>
      <Card.Footer className="pages-card-foot">
       <Button data-environment-edit="" size="sm" variant="secondary" onPress={() => p.onEdit(env.id)}><Icon d={p.icons.edit}/>{p.labels.edit}</Button>

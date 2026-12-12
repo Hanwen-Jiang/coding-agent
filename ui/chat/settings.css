@@ -1,15 +1,48 @@
 /* Settings: HeroUI Tabs (secondary variant, underline indicator) over the controller-drawn panels. */
 .settings-island { display: block; }
 .settings-tabs-pro { gap: 0; }
-.settings-tabs-pro > .settings-tab-bar { margin-bottom: 28px; }
+.settings-tabs-pro > .settings-tab-bar {
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
 .settings-tab-bar .tabs__list { gap: 4px; }
-.settings-tab-bar .settings-tab { width: auto; min-width: 0; height: 40px; padding-inline: 12px; font-size: 13px; white-space: nowrap; color: var(--muted); }
-.settings-tab-bar .settings-tab[data-selected=true] { color: var(--text); }
+.settings-tab-bar .settings-tab {
+  width: auto;
+  min-width: 0;
+  height: 40px;
+  padding-inline: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-2);
+  border-radius: 8px 8px 0 0;
+  transition: color var(--motion-fast, .12s) ease, background-color var(--motion-fast, .12s) ease;
+}
+.settings-tab-bar .settings-tab:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+  opacity: 1;
+}
+.settings-tab-bar .settings-tab[data-selected=true] {
+  color: var(--text);
+  font-weight: 600;
+}
+.settings-tab-bar .settings-tab[data-selected=true]:hover {
+  background: transparent;
+}
+.settings-tab-bar .tabs__indicator {
+  background: var(--text);
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+}
 /* Changing tabs re-renders the page and the browser treats the restored focus as focus-visible; only keyboard focus
    (React Aria's data-focus-visible, which draws upstream's ring) should be marked. */
 .settings-tab-bar .settings-tab:focus-visible:not([data-focus-visible=true]) { outline: none; }
 .settings-tabs-pro > .settings-panel { padding: 0; margin-top: 0; }
 .settings-tabs-pro > .settings-panel:focus-visible { outline: none; }
 @media (max-width: 700px) {
- .settings-tabs-pro > .settings-tab-bar { margin-bottom: 22px; }
+ .settings-tabs-pro > .settings-tab-bar { margin-bottom: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+ .settings-tab-bar .settings-tab { transition: none; }
 }

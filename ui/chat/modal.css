@@ -1,16 +1,80 @@
-/* Application dialogs hosted in HeroUI Modals (ui/chat/modal-host.tsx). The <dialog> element is opened non-modally
-   inside .app-modal and keeps its own width rules; the Modal is a transparent frame around it. Some dialogs wrap
-   their parts in a <form>, so the part rules cover both shapes. */
+/* Confirmation, input, and controller-hosted dialogs (ui/chat/dialogs.tsx & ui/chat/modal-host.tsx).
+   The <dialog> element inside .app-modal is opened non-modally and keeps its own width rules; the Modal
+   is a transparent frame around it. Some dialogs wrap their parts in a <form>, so part rules cover both. */
 .modal-host-island { display: contents; }
-.app-modal-backdrop.modal__backdrop { background: rgba(9, 9, 11, .42); }
+.app-modal-backdrop.modal__backdrop,
+.app-dialog-backdrop.modal__backdrop,
+.app-dialog-backdrop.alert-dialog__backdrop {
+  background: rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
 .app-modal-container.modal__container { width: 100%; max-width: 100%; padding: 24px 16px; align-items: center; }
 .app-modal.modal__dialog { width: auto; max-width: 100%; padding: 0; gap: 0; background: transparent; box-shadow: none; border-radius: 0; }
 .app-modal-host { display: contents; }
+
+/* AlertDialog and Modal from ui/chat/dialogs.tsx */
+.app-dialog {
+  --radius: .5rem;
+  --dialog-radius: 16px;
+  border-radius: var(--dialog-radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-popover);
+  padding: 0;
+  gap: 0;
+  font-family: var(--font-sans);
+}
+.app-dialog :is(.alert-dialog__header, .modal__header) {
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--line);
+  gap: 8px;
+}
+.app-dialog .modal__header { padding-inline-end: 48px; }
+.app-dialog .alert-dialog__icon { border-radius: 10px; }
+.app-dialog :is(.alert-dialog__heading, .modal__heading) {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+.app-dialog :is(.alert-dialog__body, .modal__body) {
+  margin: 0;
+  padding: 18px 22px;
+}
+.app-dialog :is(.alert-dialog__footer, .modal__footer) {
+  margin: 0;
+  padding: 14px 22px;
+  border-top: 1px solid var(--line);
+  gap: 8px;
+}
+.app-dialog .modal__close-trigger { top: 14px; inset-inline-end: 14px; }
+/* style.css resets `button { color: inherit }` outside any layer, which beats the layered upstream `.button` colour. */
+.app-dialog .button { border-radius: 9px; color: var(--button-fg); }
+.app-dialog .button--primary {
+  background: var(--primary-solid);
+  border-color: var(--primary-solid);
+  color: var(--primary-on);
+}
+.app-dialog .button--primary:hover:not(:disabled) {
+  background: var(--primary-solid);
+  border-color: var(--primary-solid);
+  color: var(--primary-on);
+  opacity: 0.88;
+}
+.app-dialog-message { margin: 0; color: var(--text-2); font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.app-dialog-form { display: flex; flex-direction: column; gap: 12px; }
+.app-dialog-field { width: 100%; }
+
+/* Controller-owned <dialog> hosted inside .app-modal-host */
 .app-modal-host > dialog {
- position: relative; inset: auto; margin: 0; max-width: calc(100vw - 32px); max-height: calc(var(--visual-viewport-height, 100dvh) - 48px);
- display: flex; flex-direction: column; overflow: hidden;
- border: 1px solid var(--line); border-radius: 24px; background: var(--overlay, var(--surface)); color: var(--text);
- box-shadow: var(--overlay-shadow, var(--shadow-lg)); animation: none;
+  position: relative; inset: auto; margin: 0; max-width: calc(100vw - 32px); max-height: calc(var(--visual-viewport-height, 100dvh) - 48px);
+  display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--text);
+  box-shadow: var(--shadow-popover); animation: none; font-family: var(--font-sans);
 }
 .app-modal-host > dialog:not([open]) { display: none; }
 .app-modal-host > dialog:focus-visible { outline: none; }
@@ -18,15 +82,41 @@
 .app-modal-host > dialog > .d-head, .app-modal-host > dialog > form > .d-head,
 .app-modal-host > dialog > .d-foot, .app-modal-host > dialog > form > .d-foot { flex: none; }
 .app-modal-host > dialog > .d-body, .app-modal-host > dialog > form > .d-body, .app-modal-host > dialog > .discovery-body { flex: 1 1 auto; min-height: 0; }
-.app-modal-host > dialog > .d-head, .app-modal-host > dialog > form > .d-head { padding: 24px 24px 6px; border-bottom: 0; }
-.app-modal-host > dialog > .d-head h2, .app-modal-host > dialog > form > .d-head h2 { font-family: inherit; font-size: 18px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; }
-.app-modal-host > dialog > .d-head :is(p, .muted), .app-modal-host > dialog > form > .d-head :is(p, .muted) { font-size: 13px; }
-.app-modal-host > dialog > .d-body, .app-modal-host > dialog > form > .d-body { padding: 14px 24px 22px; }
-.app-modal-host > dialog > .d-foot, .app-modal-host > dialog > form > .d-foot { padding: 14px 24px 18px; border-top: 1px solid var(--line); }
+.app-modal-host > dialog > .d-head, .app-modal-host > dialog > form > .d-head {
+  padding: 18px 24px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.app-modal-host > dialog > .d-head h2, .app-modal-host > dialog > form > .d-head h2 {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+.app-modal-host > dialog > .d-head :is(p, .muted), .app-modal-host > dialog > form > .d-head :is(p, .muted) {
+  font-size: 13px;
+  color: var(--muted);
+}
+.app-modal-host > dialog > .d-body, .app-modal-host > dialog > form > .d-body { padding: 18px 24px; }
+.app-modal-host > dialog > .d-foot, .app-modal-host > dialog > form > .d-foot {
+  padding: 14px 24px;
+  border-top: 1px solid var(--line);
+}
+.app-modal-host > dialog :is(.btn.primary, .button--primary) {
+  background: var(--primary-solid);
+  border-color: var(--primary-solid);
+  color: var(--primary-on);
+}
+.app-modal-host > dialog :is(.btn.primary, .button--primary):hover:not(:disabled) {
+  background: var(--primary-solid);
+  border-color: var(--primary-solid);
+  color: var(--primary-on);
+  opacity: 0.88;
+}
 @media (max-width: 700px) {
- .app-modal-container.modal__container { padding: 12px; }
- .app-modal-host > dialog { max-width: calc(100vw - 24px); max-height: calc(var(--visual-viewport-height, 100dvh) - 24px); border-radius: 20px; }
- .app-modal-host > dialog > .d-head, .app-modal-host > dialog > form > .d-head { padding: 20px 20px 4px; }
- .app-modal-host > dialog > .d-body, .app-modal-host > dialog > form > .d-body { padding: 12px 20px 18px; }
- .app-modal-host > dialog > .d-foot, .app-modal-host > dialog > form > .d-foot { padding: 12px 20px 16px; }
+  .app-modal-container.modal__container { padding: 12px; }
+  .app-modal-host > dialog { max-width: calc(100vw - 24px); max-height: calc(var(--visual-viewport-height, 100dvh) - 24px); border-radius: 16px; }
+  .app-modal-host > dialog > .d-head, .app-modal-host > dialog > form > .d-head { padding: 16px 20px 12px; }
+  .app-modal-host > dialog > .d-body, .app-modal-host > dialog > form > .d-body { padding: 16px 20px; }
+  .app-modal-host > dialog > .d-foot, .app-modal-host > dialog > form > .d-foot { padding: 12px 20px; }
 }

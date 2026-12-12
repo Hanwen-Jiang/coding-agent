@@ -22,11 +22,11 @@ function SectionHost({id, onPanel}: {id: string; onPanel(element: HTMLElement, i
 
 function Summary({summary}: {summary: StatusSummary}) {
  const {text, tone, busy, added, deleted} = summary;
- return <span className="sum">
+ return <span className="sum tabular">
   {busy ? <span className="spinner" aria-hidden="true"/> : null}
   {tone ? <span className={`dot ${tone}`} aria-hidden="true"/> : null}
-  {added != null ? <span className="stat-add">+{added}</span> : null}
-  {deleted != null ? <span className="stat-del">−{deleted}</span> : null}
+  {added != null ? <span className="stat-add tabular">+{added}</span> : null}
+  {deleted != null ? <span className="stat-del tabular">−{deleted}</span> : null}
   {text ? <span className="sum-text">{text}</span> : null}
  </span>;
 }

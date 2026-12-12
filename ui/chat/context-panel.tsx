@@ -92,7 +92,7 @@ export function ContextPanel({agents,sources,sourcesLoading=false,sourcesError='
     <Disclosure.Heading><Button slot="trigger" className="context-section-trigger" variant="ghost" size="sm">
      <AgentIcon/><span className="context-section-title">{labels.agents}</span><Disclosure.Indicator/>
     </Button></Disclosure.Heading>
-    <div className="context-agent-counts" aria-live="polite" aria-atomic="true">
+    <div className="context-agent-counts tabular" aria-live="polite" aria-atomic="true">
      <span data-agent-count="running"><strong>{running}</strong> {labels.running}</span><span data-agent-count="completed"><strong>{completed}</strong> {labels.completed}</span>
      {failed>0&&<span data-agent-count="failed"><strong>{failed}</strong> {labels.failed}</span>}{cancelled>0&&<span data-agent-count="cancelled"><strong>{cancelled}</strong> {labels.cancelled}</span>}
     </div>
@@ -102,7 +102,7 @@ export function ContextPanel({agents,sources,sourcesLoading=false,sourcesError='
    </Disclosure>
   </section>
   <section className="context-section context-sources" aria-label={labels.sources} aria-busy={sourcesLoading||uploading}>
-   <div className="context-section-head"><h3 className="context-section-title">{labels.sources}{sources.length>0&&<span className="context-source-count">{sources.length}</span>}</h3>
+   <div className="context-section-head"><h3 className="context-section-title">{labels.sources}{sources.length>0&&<span className="context-source-count tabular">{sources.length}</span>}</h3>
     <Button className="context-source-add" variant="ghost" size="sm" isIconOnly isDisabled={readOnly||uploading} onPress={onAdd} aria-label={labels.addSource} title={readOnly?labels.readOnly:uploading?labels.uploading:labels.addSource}><PlusIcon/></Button>
    </div>
    <p className="context-section-caption">{labels.uploaded}</p>
