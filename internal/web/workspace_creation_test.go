@@ -18,6 +18,7 @@ func TestRepositoryMultiSelectAndManagementRoutesInBrowser(t *testing.T) {
 			var creations []params
 			var attachments []params
 			var repos []params
+			var readsAfterAttempts []int
 			failed := false
 			extra := map[string]any{
 				"/api/environments":    []any{},
@@ -41,6 +42,7 @@ func TestRepositoryMultiSelectAndManagementRoutesInBrowser(t *testing.T) {
 				"GET /api/projects/multi/repos": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					mu.Lock()
 					defer mu.Unlock()
+					readsAfterAttempts = append(readsAfterAttempts, len(attachments))
 					w.Header().Set("Content-Type", "application/json")
 					_ = json.NewEncoder(w).Encode(params{"repos": repos})
 				}),
@@ -59,7 +61,7 @@ func TestRepositoryMultiSelectAndManagementRoutesInBrowser(t *testing.T) {
 						return
 					}
 					repos = append(repos, repo)
-					_ = json.NewEncoder(w).Encode(params{"repo": repo})
+					_ = json.NewEncoder(w).Encode(params{"repo": repo, "repos": repos})
 				}),
 			}
 			raw := runAccountProbe(t, language, workspaceCreationProbe, params{"providers": []params{{"id": "github", "name": "GitHub", "git": true, "configured": true}}}, extra, scenario.viewport)
@@ -76,6 +78,9 @@ func TestRepositoryMultiSelectAndManagementRoutesInBrowser(t *testing.T) {
 			}
 			if len(attachments) != 3 || len(repos) != 2 {
 				t.Fatalf("partial retry duplicated a successful attachment: %+v", attachments)
+			}
+			if len(readsAfterAttempts) != 1 || readsAfterAttempts[0] != 2 {
+				t.Fatalf("only retry should list repos, got reads after %v attempts", readsAfterAttempts)
 			}
 			if repos[0]["path"] != "app" || repos[0]["access"] != "REPO_ACCESS_WRITE" || repos[0]["primary"] != true {
 				t.Fatalf("first repository: %+v", repos[0])

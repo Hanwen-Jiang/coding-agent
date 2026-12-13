@@ -30,13 +30,13 @@ func (f *multiWorkspaceFake) Create(_ context.Context, _ identity, ws string, sp
 func (f *multiWorkspaceFake) Repos(_ context.Context, _ identity, ws string) ([]WorkspaceRepo, error) {
 	return slices.Clone(f.repos[ws]), nil
 }
-func (f *multiWorkspaceFake) Attach(_ context.Context, _ identity, ws string, repo WorkspaceRepo, _ GitAuth) (WorkspaceRepo, error) {
+func (f *multiWorkspaceFake) Attach(_ context.Context, _ identity, ws string, repo WorkspaceRepo, _ GitAuth) (WorkspaceRepo, []WorkspaceRepo, error) {
 	if repo.Name == "broken" {
-		return WorkspaceRepo{}, &APIError{Status: 502, Reason: "clone_failed", Message: "clone failed"}
+		return WorkspaceRepo{}, nil, &APIError{Status: 502, Reason: "clone_failed", Message: "clone failed"}
 	}
 	repo.Head, repo.Branch = "base-"+repo.Name, "main"
 	f.repos[ws] = append(f.repos[ws], repo)
-	return repo, nil
+	return repo, slices.Clone(f.repos[ws]), nil
 }
 func (f *multiWorkspaceFake) Detach(_ context.Context, _ identity, ws, name string, discard bool) (map[string]any, error) {
 	if !discard {
@@ -76,9 +76,17 @@ func TestMultiRepositorySessionScopeReadOnlyAndDetach(t *testing.T) {
 	}
 	attach := func(name, access string, want int) {
 		t.Helper()
-		status, _, raw := c.do("POST", base+"/repos", map[string]any{"repo": WorkspaceRepo{Name: name, Path: name, URL: "https://example.com/" + name + ".git", Access: access}})
+		status, response, raw := c.do("POST", base+"/repos", map[string]any{"repo": WorkspaceRepo{Name: name, Path: name, URL: "https://example.com/" + name + ".git", Access: access}})
 		if status != want {
 			t.Fatalf("attach %s: %d %s", name, status, raw)
+		}
+		if status == 201 {
+			_, current, _ := c.do("GET", base+"/repos", nil)
+			got, _ := json.Marshal(response["repos"])
+			expected, _ := json.Marshal(current["repos"])
+			if string(got) != string(expected) || string(got) == "null" {
+				t.Fatalf("attachment snapshot %s differs from listed repos %s", got, expected)
+			}
 		}
 	}
 	attach("app", repoWriteAccess, 201)

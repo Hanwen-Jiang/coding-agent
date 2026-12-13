@@ -1671,12 +1671,13 @@ async function openSession(pid, sid) {
 }
 
 // openDraft 打开工作区里的新会话草稿：第一条消息发出时才真正开会话（复制工作副本）。
-function openDraft(pid) {
+function openDraft(pid, repos = null) {
   saveComposerDraft();
   resetSessionState();
   state.view = "session";
   state.project = findProject(pid);
   state.session = null;
+  if (isMulti() && Array.isArray(repos)) installWorkspaceRepos(repos);
   installDraftSettings();
   state.sideOpen = false;
   setHash(`#/w/${pid}/new`);
@@ -1684,7 +1685,7 @@ function openDraft(pid) {
   restoreComposerDraft();
   void loadSourcePolicy();
   if (ui.input) ui.input.focus();
-  loadWorkspaceRepos();
+  if (!Array.isArray(repos)) loadWorkspaceRepos();
 }
 
 function go(view) {
@@ -5975,14 +5976,17 @@ function gitSessionState() {
 function workspaceRepoBase(p = state.project, session = state.session) {
   return session ? sessionURL(p.id, session.id) : `/api/projects/${p.id}`;
 }
+function installWorkspaceRepos(repos) {
+  state.repos = repos;
+  if (!repos.some((r) => r.name === state.repoName)) state.repoName = (repos.find((r) => r.primary) || repos[0])?.name || "";
+}
 async function loadWorkspaceRepos() {
   if (!isMulti()) return;
   const base = workspaceRepoBase();
   try {
     const data = await api("GET", `${base}/repos`);
     if (!state.project || workspaceRepoBase() !== base) return;
-    state.repos = data.repos || [];
-    if (!state.repos.some((r) => r.name === state.repoName)) state.repoName = (state.repos.find((r) => r.primary) || state.repos[0])?.name || "";
+    installWorkspaceRepos(data.repos || []);
     renderTopbar();
   } catch (ex) { report(ex); }
 }
@@ -6027,7 +6031,7 @@ function openWorkspaceRepos(project, session) {
         repo.primary ? h("span", { class: "chip" }, t("repos.primary")) : null),
       h("button", { class: "btn danger sm", disabled: busy(), onclick: () => detach(repo) }, t("repos.detach")))) : [h("div", { class: "muted" }, t("repos.empty"))]));
     if (state.project?.id === project.id && workspaceRepoBase() === base) {
-      await loadWorkspaceRepos(); loadChanges(); if (state.drawer) renderDrawer();
+      installWorkspaceRepos(data.repos); renderTopbar(); loadChanges(); if (state.drawer) renderDrawer();
     }
     attach.disabled = busy();
   }
@@ -6197,6 +6201,8 @@ function openNewProject(initial) {
     for (const control of body.querySelectorAll(formControls)) control.disabled = true;
     create.textContent = t("new.creating");
     try {
+      const retry = !!created;
+      let draftRepos = null;
       if (!created) {
         const req = { name: submittedName };
         if (submittedMode === "git") req.layout = "WORKSPACE_LAYOUT_MULTI";
@@ -6205,19 +6211,22 @@ function openNewProject(initial) {
         state.projects.unshift(created); renderSide();
       }
       if (submittedMode === "git") {
-        // Resolve uncertain replies before retrying: never create a duplicate workspace or attachment.
-        const current = (await api("GET", `/api/projects/${created.id}/repos`)).repos || [];
+        // A new multi workspace is empty by contract. Only a retry needs to
+        // reconcile a possibly successful attachment whose response was lost.
+        const current = retry ? (await api("GET", `/api/projects/${created.id}/repos`)).repos || [] : [];
+        if (retry) draftRepos = current;
         const normalizedURL = (url) => url.replace(/\/$/, "").replace(/\.git$/, "");
         for (let i = 0; i < entries.length; i++) {
           const [key, repo] = entries[i];
           if (completed.has(key) || current.some((r) => normalizedURL(r.url) === normalizedURL(repo.clone_url) && r.path === repo.path)) { completed.add(key); continue; }
           const repoName = repo.path;
           progress.textContent = t("new.attachProgress", { n: i + 1, total: entries.length, name: repo.full_name });
-          await api("POST", `/api/projects/${created.id}/repos`, { repo: { name: repoName, path: repoName, url: repo.clone_url, ref: repo.ref, access: repo.can_push === false ? "REPO_ACCESS_READ" : "REPO_ACCESS_WRITE", primary: current.length === 0 && i === 0 } });
+          const attached = await api("POST", `/api/projects/${created.id}/repos`, { repo: { name: repoName, path: repoName, url: repo.clone_url, ref: repo.ref, access: repo.can_push === false ? "REPO_ACCESS_READ" : "REPO_ACCESS_WRITE", primary: current.length === 0 && i === 0 } });
+          draftRepos = attached?.repos;
           completed.add(key);
         }
       }
-      dialog.close(); openDraft(created.id);
+      dialog.close(); openDraft(created.id, draftRepos);
       const chosenSample = submittedMode === "sample" ? state.samples.find((item) => item.id === submittedSample) : null;
       if (chosenSample) setComposer(chosenSample.prompt);
     } catch (ex) {

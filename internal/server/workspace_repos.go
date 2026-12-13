@@ -50,7 +50,7 @@ func projectRepoSession(s Session, name string) Session {
 
 type multiWorkspaces interface {
 	Repos(context.Context, identity, string) ([]WorkspaceRepo, error)
-	Attach(context.Context, identity, string, WorkspaceRepo, GitAuth) (WorkspaceRepo, error)
+	Attach(context.Context, identity, string, WorkspaceRepo, GitAuth) (WorkspaceRepo, []WorkspaceRepo, error)
 	Detach(context.Context, identity, string, string, bool) (map[string]any, error)
 }
 
@@ -64,16 +64,19 @@ func (w runtimeWorkspaces) Repos(ctx context.Context, id identity, ws string) ([
 	}
 	return resp.Repos, err
 }
-func (w runtimeWorkspaces) Attach(ctx context.Context, id identity, ws string, repo WorkspaceRepo, auth GitAuth) (WorkspaceRepo, error) {
+func (w runtimeWorkspaces) Attach(ctx context.Context, id identity, ws string, repo WorkspaceRepo, auth GitAuth) (WorkspaceRepo, []WorkspaceRepo, error) {
 	req := map[string]any{"workspaceId": ws, "repo": repo}
 	if c := credential(auth); c != nil {
 		req["credential"] = c
 	}
 	var resp struct {
-		Repo WorkspaceRepo `json:"repo"`
+		Repo      WorkspaceRepo `json:"repo"`
+		Workspace struct {
+			Repos []WorkspaceRepo `json:"repos"`
+		} `json:"workspace"`
 	}
 	err := w.api.workspaceOperation(ctx, id.token, "AttachRepo", req, &resp)
-	return resp.Repo, err
+	return resp.Repo, resp.Workspace.Repos, err
 }
 func (w runtimeWorkspaces) Detach(ctx context.Context, id identity, ws, name string, discard bool) (map[string]any, error) {
 	var out map[string]any
@@ -171,13 +174,18 @@ func (s *Server) handleWorkspaceRepos(c *gin.Context, id identity) {
 		writeWorkspaceError(c, err, http.StatusBadGateway)
 		return
 	}
-	type view struct {
-		WorkspaceRepo
-		Provider   string           `json:"git_provider,omitempty"`
-		RemoteRepo string           `json:"remote_repo,omitempty"`
-		State      RepoSessionState `json:"state"`
-	}
-	out := make([]view, 0, len(repos))
+	writeJSON(c, http.StatusOK, map[string]any{"layout": p.Layout, "repos": s.repoViews(p, sess, repos)})
+}
+
+type workspaceRepoView struct {
+	WorkspaceRepo
+	Provider   string           `json:"git_provider,omitempty"`
+	RemoteRepo string           `json:"remote_repo,omitempty"`
+	State      RepoSessionState `json:"state"`
+}
+
+func (s *Server) repoViews(p Project, sess Session, repos []WorkspaceRepo) []workspaceRepoView {
+	out := make([]workspaceRepoView, 0, len(repos))
 	for _, repo := range repos {
 		st := sess.RepoStates[repo.Name]
 		if st.BaseBranch == "" {
@@ -187,9 +195,9 @@ func (s *Server) handleWorkspaceRepos(c *gin.Context, id identity) {
 			st.BaseCommit = repo.Head
 		}
 		rp := s.repoProject(p, repo, st.BaseBranch)
-		out = append(out, view{repo, rp.Provider, rp.Repo, st})
+		out = append(out, workspaceRepoView{repo, rp.Provider, rp.Repo, st})
 	}
-	writeJSON(c, http.StatusOK, map[string]any{"layout": p.Layout, "repos": out})
+	return out
 }
 
 var repoName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
@@ -242,7 +250,7 @@ func (s *Server) handleAttachRepo(c *gin.Context, id identity) {
 	defer grant.Done()
 	ctx, cancel := ctxTimeout(c.Request, 10*time.Minute)
 	defer cancel()
-	attached, err := mw.Attach(ctx, id, ws, repo, grant.Auth)
+	attached, repos, err := mw.Attach(ctx, id, ws, repo, grant.Auth)
 	if err != nil {
 		writeWorkspaceError(c, err, http.StatusBadGateway)
 		return
@@ -259,7 +267,13 @@ func (s *Server) handleAttachRepo(c *gin.Context, id identity) {
 			return
 		}
 	}
-	writeJSON(c, http.StatusCreated, map[string]any{"repo": attached})
+	out := map[string]any{"repo": attached}
+	// AttachRepo already returned the authoritative baseline. Older runtimes
+	// may omit it, in which case the draft falls back to ListRepos.
+	if sess.ID == "" && len(repos) > 0 {
+		out["repos"] = s.repoViews(p, sess, repos)
+	}
+	writeJSON(c, http.StatusCreated, out)
 }
 func (s *Server) handleDetachRepo(c *gin.Context, id identity) {
 	_, sess, ws, mw, ok := s.repoWorkspace(c, id)
