@@ -1027,7 +1027,8 @@ dialog[open]::backdrop { animation: fade 0.18s ease-out; }
   .app.status-closed .status { display: none; }
 }
 @media (max-width: 760px) {
-  .other-toggle { min-height: 44px; white-space: nowrap; }
+  /* 借用登录框上下各 10px 的间距，保留 44px 点击区域。 */
+  .other-toggle { min-height: 44px; margin-block: -10px; white-space: nowrap; }
   .other-toggle .names { display: none; }
   .app, .app.status-closed, .app.side-collapsed, .app.side-collapsed.status-closed { grid-template-columns: 0 minmax(0, 1fr) 0; }
   .side { position: fixed; top: 0; left: 0; bottom: 0; z-index: 31; width: min(var(--side-w), 86vw); box-shadow: var(--shadow-lg); visibility: visible !important; }
