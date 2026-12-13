@@ -197,7 +197,7 @@ func (s *Server) handleCreateSession(c *gin.Context, id identity) {
 	}
 	sess, err := s.createSession(c.Request, id, p, sessionTitle(req.Title), env, nil)
 	if err != nil {
-		writeMsg(c, http.StatusInternalServerError, "开会话失败：%v", err)
+		writeWorkspaceError(c, err, http.StatusInternalServerError)
 		return
 	}
 	if req.PersonalConfig != nil {
@@ -332,7 +332,7 @@ func (s *Server) handleDuplicateSession(c *gin.Context, id identity) {
 	}
 	sess, err := s.createSession(c.Request, id, p, title, nil, &src)
 	if err != nil {
-		writeMsg(c, statusOf(err, http.StatusInternalServerError), "复制会话失败：%v", err)
+		writeWorkspaceError(c, err, http.StatusInternalServerError)
 		return
 	}
 	writeJSON(c, http.StatusCreated, sess)

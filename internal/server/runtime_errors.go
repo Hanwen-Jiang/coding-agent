@@ -37,6 +37,8 @@ func runtimeMsg(reason string) *Msg {
 		return msg("工作区正在做别的操作，稍后再试")
 	case "workspace_quota_exceeded":
 		return msg("工作区数量已到上限")
+	case "object_store_unavailable":
+		return msg("暂时无法访问工作区存档，请稍后重试")
 	case "workspace_operation_failed", "workspace_api_unavailable":
 		return msg("工作区的操作暂时失败，稍后再试")
 	case "sandbox_unavailable", "no_sandbox_backend":

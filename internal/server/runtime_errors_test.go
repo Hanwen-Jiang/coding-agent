@@ -1,11 +1,29 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
+
+type unavailableCopy struct{ fakeWorkspaces }
+
+func (*unavailableCopy) Create(context.Context, identity, string, CreateSpec) (WorkspaceInfo, error) {
+	return WorkspaceInfo{}, &APIError{Status: http.StatusServiceUnavailable, Reason: "object_store_unavailable", Message: "internal detail"}
+}
+
+func TestOpeningASessionPreservesWorkspaceFailure(t *testing.T) {
+	ts, _, _, srv := newServerWith(t, func(*Config) {})
+	c := newClient(t, ts.URL)
+	pid := sampleProject(t, c)
+	srv.ws = &unavailableCopy{}
+	code, result, _ := c.do("POST", "/api/projects/"+pid+"/sessions", map[string]string{"title": "draft"})
+	if code != http.StatusServiceUnavailable || result["error"] != "暂时无法访问工作区存档，请稍后重试" {
+		t.Fatalf("session copy: %d %v", code, result)
+	}
+}
 
 // connectError 是 task-service 回的 connect JSON 错误：说明是中文，code 在 google.rpc.ErrorInfo 里。
 func connectError(reason, message string) []byte {
