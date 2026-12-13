@@ -1,0 +1,58 @@
+{
+  "arm": "b63e779",
+  "replicas": 4,
+  "concurrency": 200,
+  "total_requests": 14000,
+  "total_succeeded": 14000,
+  "overall_qps": 162609.1804497305,
+  "overall_p95_ms": 6.034,
+  "overall_p50_ms": 0.13085714285714287,
+  "downstream_calls": 3,
+  "scenarios": [
+    {
+      "name": "hot_duplicate_submit_200",
+      "replicas": 4,
+      "concurrency": 200,
+      "total_requests": 2000,
+      "succeeded": 2000,
+      "failed": 0,
+      "elapsed_ms": 46.932,
+      "qps": 42614.01528939732,
+      "p50_ms": 0.451,
+      "p95_ms": 23.242,
+      "p99_ms": 30.132,
+      "downstream_starts": 1,
+      "downstream_gets": 1
+    },
+    {
+      "name": "running_status_poll_storm_200",
+      "replicas": 4,
+      "concurrency": 200,
+      "total_requests": 6000,
+      "succeeded": 6000,
+      "failed": 0,
+      "elapsed_ms": 23.566,
+      "qps": 254594.63760044554,
+      "p50_ms": 0.148,
+      "p95_ms": 3.481,
+      "p99_ms": 4.605,
+      "downstream_starts": 0,
+      "downstream_gets": 0
+    },
+    {
+      "name": "completed_status_poll_storm_200",
+      "replicas": 4,
+      "concurrency": 200,
+      "total_requests": 6000,
+      "succeeded": 6000,
+      "failed": 0,
+      "elapsed_ms": 15.598,
+      "qps": 384662.653737642,
+      "p50_ms": 0.007,
+      "p95_ms": 2.851,
+      "p99_ms": 14.422,
+      "downstream_starts": 0,
+      "downstream_gets": 0
+    }
+  ]
+}
