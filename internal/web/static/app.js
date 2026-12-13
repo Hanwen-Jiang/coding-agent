@@ -504,6 +504,7 @@ function workspaceMutation(method, path) {
 }
 
 const workspacePolls = new Map();
+const workspacePollDelays = [80, 150, 300, 500];
 function workspaceSeen(path, remember = false) {
   const key = "coding-workspace-results";
   try {
@@ -515,7 +516,7 @@ function workspaceSeen(path, remember = false) {
 function pollWorkspaceOperation(path) {
   if (workspacePolls.has(path)) return workspacePolls.get(path);
   const task = (async () => {
-    for (;;) {
+    for (let poll = 0; ; poll++) {
       let res, data;
       try {
         res = await fetch(path, { credentials: "same-origin", headers: { "X-Coding-Web": "1" }, signal: AbortSignal.timeout(20000) });
@@ -524,7 +525,7 @@ function pollWorkspaceOperation(path) {
       if (res.status === 401) {
         state.me = null; renderLogin(t("api.expired")); throw new Error("unauthorized");
       }
-      if (res.status >= 500) { await new Promise(resolve => setTimeout(resolve, 1000)); continue; }
+      if (res.status === 429 || res.status >= 500) { await new Promise(resolve => setTimeout(resolve, 1000)); continue; }
       if (!res.ok) throw new Error(data.error || t("api.failed", { status: res.status }));
       if (data.status === "COMPLETED") { workspaceSeen(path, true); return data.result; }
       if (data.status === "FAILED") {
@@ -533,7 +534,7 @@ function pollWorkspaceOperation(path) {
         ex.code = data.result?.code; throw ex;
       }
       if (data.status !== "RUNNING") throw new Error(t("api.failed", { status: data.status }));
-      await new Promise(resolve => setTimeout(resolve, 500));
+      await new Promise(resolve => setTimeout(resolve, workspacePollDelays[Math.min(poll, workspacePollDelays.length - 1)]));
     }
   })().finally(() => workspacePolls.delete(path));
   workspacePolls.set(path, task);

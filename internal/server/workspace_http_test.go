@@ -30,6 +30,7 @@ type workspaceRemote struct {
 	mu        sync.Mutex
 	started   map[string]map[string]any
 	starts    int
+	missing   int
 	ready     bool
 	fail      bool
 	interrupt bool
@@ -60,6 +61,7 @@ func (f *workspaceRemote) roundTrip(r *http.Request) (*http.Response, error) {
 	case strings.HasSuffix(r.URL.Path, "/GetWorkspaceOperation"):
 		saved := f.started[req["operationId"].(string)]
 		if saved == nil {
+			f.missing++
 			return workspaceResponse(404, map[string]string{"code": "not_found"}), nil
 		}
 		if !f.ready {
@@ -208,10 +210,10 @@ func TestWorkspaceHTTPDisconnectAndDuplicateRequests(t *testing.T) {
 		t.Fatal(projects)
 	}
 	remote.mu.Lock()
-	starts := remote.starts
+	starts, missing := remote.starts, remote.missing
 	remote.mu.Unlock()
-	if starts != 1 {
-		t.Fatalf("started %d times", starts)
+	if starts != 1 || missing != 0 {
+		t.Fatalf("started %d times, queried %d unknown operations", starts, missing)
 	}
 	data, _ := os.ReadFile(s.store.workspaceOperationFile(id.TenantID, op))
 	if bytes.Contains(data, []byte(id.token)) {

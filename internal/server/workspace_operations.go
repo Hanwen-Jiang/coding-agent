@@ -40,13 +40,22 @@ func (a *TaskAPI) workspaceOperation(ctx context.Context, token, method string, 
 	}
 	var err error
 	if j != nil {
-		started.OperationID = "wso-" + workspaceHash(j.tenant, j.record.User, requestID)
-		step := map[string]any{"request_id": requestID, "operation_id": started.OperationID, "workspace_id": req["workspaceId"], "method": method}
-		if err := j.put("runtime:"+requestID, step); err != nil {
-			panic(workspaceHTTPAbort{err})
+		fact := "runtime:" + requestID
+		opID := "wso-" + workspaceHash(j.tenant, j.record.User, requestID)
+		if _, recorded := j.record.Facts[fact]; recorded {
+			// A previous Start may have succeeded even if its response was lost.
+			// Query first on recovery, before sending any renewed credentials.
+			started.OperationID = opID
+		} else {
+			// Persist intent before the first Start. No previous runner could
+			// have submitted this step without first saving the same fact.
+			step := map[string]any{"request_id": requestID, "operation_id": opID, "workspace_id": req["workspaceId"], "method": method}
+			if err := j.put(fact, step); err != nil {
+				panic(workspaceHTTPAbort{err})
+			}
 		}
-		// Query before Start: a response can be lost after durable acceptance.
-		// This also avoids conflicting with credentials renewed after a restart.
+	}
+	if started.OperationID != "" {
 		var existing workspaceOperationResult
 		for {
 			err = a.call(ctx, a.client, "/agentruntime.workspace.v1.WorkspaceService/GetWorkspaceOperation", token, map[string]any{"workspaceId": req["workspaceId"], "operationId": started.OperationID}, &existing)
@@ -89,8 +98,9 @@ func (a *TaskAPI) workspaceOperation(ctx context.Context, token, method string, 
 	if started.OperationID == "" {
 		return fmt.Errorf("workspace operation returned no operation ID")
 	}
-	for {
+	for poll := 0; ; poll++ {
 		var result workspaceOperationResult
+		delay := 500 * time.Millisecond
 		err = a.call(ctx, a.client, "/agentruntime.workspace.v1.WorkspaceService/GetWorkspaceOperation", token, map[string]any{"workspaceId": req["workspaceId"], "operationId": started.OperationID}, &result)
 		if err != nil {
 			if !retryWorkspace(err) || ctx.Err() != nil {
@@ -100,12 +110,20 @@ func (a *TaskAPI) workspaceOperation(ctx context.Context, token, method string, 
 			if done, e := result.decode(out); done {
 				return e
 			}
+			delay = workspacePollDelay(poll)
 		}
-		if err := waitWorkspace(ctx, 500*time.Millisecond); err != nil {
+		if err := waitWorkspace(ctx, delay); err != nil {
 			return err
 		}
 	}
 }
+
+// Speed up short operations only. Throttling and server errors keep the normal delay.
+func workspacePollDelay(poll int) time.Duration {
+	steps := [...]time.Duration{80, 150, 300, 500}
+	return steps[min(poll, len(steps)-1)] * time.Millisecond
+}
+
 func retryWorkspace(err error) bool {
 	var ae *APIError
 	return errors.As(err, &ae) && (ae.Status == 429 || ae.Status >= 500)
