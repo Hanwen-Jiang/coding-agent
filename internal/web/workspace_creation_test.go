@@ -92,6 +92,67 @@ func TestRepositoryMultiSelectAndManagementRoutesInBrowser(t *testing.T) {
 	}
 }
 
+func TestRepositoryPickerPagesInBrowser(t *testing.T) {
+	var mu sync.Mutex
+	var pages []string
+	extra := map[string]any{
+		"/api/environments":    []any{},
+		"/api/personal-config": params{"config": params{}},
+		"GET /api/git/github/repos": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			page := r.URL.Query().Get("page")
+			pages = append(pages, page)
+			w.Header().Set("Content-Type", "application/json")
+			first := params{"full_name": "owner/first", "clone_url": "https://example.com/owner/first.git", "mine": true, "can_push": true}
+			switch {
+			case page == "1":
+				_ = json.NewEncoder(w).Encode(params{"repos": []params{first}, "next_page": 2})
+			case page == "2" && len(pages) == 2:
+				w.WriteHeader(503)
+				_ = json.NewEncoder(w).Encode(params{"error": "temporary page failure"})
+			case page == "2":
+				_ = json.NewEncoder(w).Encode(params{"repos": []params{first, {"full_name": "org/second", "clone_url": "https://example.com/org/second.git"}}, "next_page": 3})
+			case page == "3":
+				_ = json.NewEncoder(w).Encode(params{"repos": []params{{"full_name": "org/third", "clone_url": "https://example.com/org/third.git"}}, "next_page": 0})
+			default:
+				http.Error(w, "unexpected page", 400)
+			}
+		}),
+	}
+	probe := `
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], out={errors:[]};
+const wait=async(fn,label)=>{const stop=Date.now()+6000;while(Date.now()<stop){const v=fn();if(v)return v;await new Promise(r=>setTimeout(r,20));}throw Error(label);};
+const {t}=await import('/assets/i18n.js');
+try{
+ (await wait(()=>$('dialog.account'),'account')).close();location.hash='#/workspaces';
+ (await wait(()=>$$('.page-head button').find(b=>b.textContent.includes(t('ws.create'))),'create')).click();
+ (await wait(()=>$('[data-repository]'),'first page')).click();
+ (await wait(()=>$('[data-more-repos]'),'load more')).click();
+ await wait(()=>$('.pick-list .err-text')?.textContent==='temporary page failure','page error');
+ if(!$('[data-repository]').checked)throw Error('lost selection on error');
+ $('[data-more-repos]').click();
+ await wait(()=>$$('[data-repository]').length===2,'retry and deduplication');
+ const search=$('.repo-search');search.value='third';search.dispatchEvent(new Event('input'));
+ await wait(()=>$('[data-repository]')?.getAttribute('data-repository').endsWith('third.git'),'search across pages');
+ search.value='';search.dispatchEvent(new Event('input'));
+ if($$('[data-repository]').length!==3 || !$('[data-repository]').checked || $('[data-more-repos]'))throw Error('incomplete result');
+}catch(e){out.errors.push(String(e))}
+await fetch('/__result',{method:'POST',body:JSON.stringify(out)});`
+	raw := runAccountProbe(t, "zh", probe, appConfig(), extra, "390,844")
+	var result struct {
+		Errors []string `json:"errors"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil || len(result.Errors) > 0 {
+		t.Fatalf("browser: %v %s", err, raw)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(pages) != 4 || pages[0] != "1" || pages[1] != "2" || pages[2] != "2" || pages[3] != "3" {
+		t.Fatalf("unexpected pages %v", pages)
+	}
+}
+
 const workspaceCreationProbe = `
 const out={errors:[]};
 addEventListener('error',e=>out.errors.push(e.message));

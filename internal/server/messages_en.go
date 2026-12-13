@@ -107,6 +107,7 @@ var english = map[string]string{
 	"没有连接这个平台":                    "This platform isn't connected",
 	"这是这个账号唯一的登录方式，先连接另一家再断开":     "This is the account's only sign-in method. Connect another one before disconnecting it.",
 	"没有配置这个 Git 平台":               "This Git platform isn't configured",
+	"仓库列表的页码不合法":                  "Invalid repository page number",
 	"先在“账号与平台”里连接 %s":             "Connect %s under Account & platforms first",
 	"先在“账号与平台”里连接 %s，才能推送到 %[1]s": "Connect %s under Account & platforms before pushing to %[1]s",
 	"令牌记录损坏":                      "The stored token is corrupted",

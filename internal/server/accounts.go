@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -775,7 +776,7 @@ func (s *Server) handleDisconnect(c *gin.Context, id identity) {
 
 var errLastLogin = errors.New("last login")
 
-// handleRepos 列出账号在一家 Git 平台上能推送的仓库（新建工作区时选）。
+// handleRepos 接受单页请求，未指定页码的旧客户端仍收到原有的完整数组。
 func (s *Server) handleRepos(c *gin.Context, id identity) {
 	name := c.Param("provider")
 	if name == "" {
@@ -785,6 +786,15 @@ func (s *Server) handleRepos(c *gin.Context, id identity) {
 	if p == nil || !p.git {
 		writeMsg(c, http.StatusNotFound, "没有配置这个 Git 平台")
 		return
+	}
+	page := 0
+	if raw, ok := c.GetQuery("page"); ok {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > repoPages {
+			writeMsg(c, http.StatusBadRequest, "仓库列表的页码不合法")
+			return
+		}
+		page = n
 	}
 	conn, token, err := s.connToken(c.Request, id, p)
 	if errors.Is(err, errNotConnected) {
@@ -796,12 +806,19 @@ func (s *Server) handleRepos(c *gin.Context, id identity) {
 	}
 	ctx, cancel := ctxTimeout(c.Request, 30*time.Second)
 	defer cancel()
-	repos, err := p.repos(ctx, token)
+	var repos []remoteRepo
+	var full bool
+	if page > 0 {
+		repos, full, err = p.repoPage(ctx, token, page)
+	} else {
+		repos, err = p.repos(ctx, token)
+	}
 	if err != nil {
 		writeGitError(c, err)
 		return
 	}
 	for i := range repos {
+		repos[i].Provider = p.id
 		owner, _, _ := strings.Cut(repos[i].FullName, "/")
 		repos[i].Mine = conn.Login != "" && strings.EqualFold(owner, conn.Login)
 	}
@@ -816,6 +833,17 @@ func (s *Server) handleRepos(c *gin.Context, id identity) {
 		return 2
 	}
 	slices.SortStableFunc(repos, func(a, b remoteRepo) int { return rank(a) - rank(b) })
+	if page > 0 {
+		next := 0
+		if full && page < repoPages {
+			next = page + 1
+		}
+		if repos == nil {
+			repos = []remoteRepo{}
+		}
+		writeJSON(c, http.StatusOK, map[string]any{"repos": repos, "next_page": next})
+		return
+	}
 	writeJSON(c, http.StatusOK, repos)
 }
 

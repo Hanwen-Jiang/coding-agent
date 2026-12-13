@@ -25,6 +25,7 @@ type fakeGitHub struct {
 	server *httptest.Server
 	// extraRepos 排在 /user/repos 的最前面（别人名下、最近更新过的仓库）。
 	extraRepos []map[string]any
+	repoPages  []string
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
@@ -52,6 +53,7 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/user":
 		_ = json.NewEncoder(w).Encode(map[string]any{"login": "Octo-Cat", "id": 42, "name": "Octo", "avatar_url": "https://avatars.githubusercontent.com/u/42"})
 	case r.URL.Path == "/user/repos":
+		f.repoPages = append(f.repoPages, r.URL.Query().Get("page"))
 		_ = json.NewEncoder(w).Encode(append(f.extraRepos, map[string]any{"full_name": "octo-cat/demo", "clone_url": f.server.URL + "/octo-cat/demo.git", "private": true, "default_branch": "main", "permissions": map[string]bool{"push": true}}))
 	case r.Method == http.MethodPost && r.URL.Path == "/repos/octo-cat/demo/pulls":
 		var body map[string]any
@@ -654,6 +656,38 @@ func TestGitCredentialsAndRepoPaths(t *testing.T) {
 		if repo, ok := providers[tc.id].repoOf(tc.raw); repo != tc.repo || ok != tc.ok {
 			t.Fatalf("%s %s：应为 %q %v，实际 %q %v", tc.id, tc.raw, tc.repo, tc.ok, repo, ok)
 		}
+	}
+}
+
+func TestRepoPickerRequestsOnlyTheSelectedPage(t *testing.T) {
+	gh := newFakeGitHub(t)
+	for i := 0; i < 99; i++ {
+		name := fmt.Sprintf("org/r%d", i)
+		gh.extraRepos = append(gh.extraRepos, map[string]any{"full_name": name, "clone_url": gh.server.URL + "/" + name + ".git"})
+	}
+	ts, _, srv := newOAuthServer(t, "github")
+	pointProvider(srv, "github", gh.server.URL)
+	c, _ := githubLoginFlow(t, ts, "good-code")
+	for _, page := range []string{"0", "6", "-1", "1.5", "", "bad"} {
+		if code, _, _ := c.do("GET", "/api/git/github/repos?page="+page, nil); code != 400 {
+			t.Fatalf("page %q: %d", page, code)
+		}
+	}
+	for _, page := range []int{1, 5} {
+		status, response, _ := c.do("GET", fmt.Sprintf("/api/git/github/repos?page=%d", page), nil)
+		if status != 200 || (page == 1 && response["next_page"] != float64(2)) || (page == 5 && response["next_page"] != float64(0)) {
+			t.Fatalf("page %d: status=%d next=%v", page, status, response["next_page"])
+		}
+		repos := response["repos"].([]any)
+		first := repos[0].(map[string]any)
+		if len(repos) != 100 || first["provider"] != "github" || first["mine"] != true || first["can_push"] != true {
+			t.Fatalf("lost page metadata or ranking: %v", first)
+		}
+	}
+	gh.mu.Lock()
+	defer gh.mu.Unlock()
+	if strings.Join(gh.repoPages, ",") != "1,5" {
+		t.Fatalf("unexpected upstream requests: %v", gh.repoPages)
 	}
 }
 

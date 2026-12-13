@@ -6071,7 +6071,8 @@ function openNewProject(initial) {
   let mode = initial === "multi" ? "git" : initial || "git";
   let sample = state.samples[0]?.id || "";
   let provider = conns[0]?.provider || "";
-  const repoCache = {};
+  const repoCache = new Map();
+  const repoRequests = new AbortController();
   const selected = new Map();
   const completed = new Set();
   let filter = "", created = null, running = false;
@@ -6123,19 +6124,35 @@ function openNewProject(initial) {
     if (!name.value && selected.size) name.value = [...selected.values()][0].full_name.split("/").pop();
     drawRepos(); summarize();
   };
+  const loadRepoPage = async (p, cache) => {
+    if (!cache.next || cache.loading || running || created || repoRequests.signal.aborted) return;
+    const page = cache.next;
+    cache.loading = true;
+    cache.error = "";
+    try {
+      const data = await api("GET", `/api/git/${p}/repos?page=${page}`, undefined, repoRequests.signal);
+      // An older web replica may return the complete array during a rollout.
+      const rows = Array.isArray(data) ? data : data.repos;
+      for (const repo of rows) cache.repos.set(repo.clone_url, repo);
+      cache.next = data.next_page === page + 1 ? data.next_page : 0;
+    } catch (ex) {
+      cache.error = ex.message;
+    } finally {
+      cache.loading = false;
+      if (!repoRequests.signal.aborted && provider === p && mode === "git") drawRepos();
+    }
+  };
   const drawRepos = () => {
     const p = provider;
     if (!p) return repoList.replaceChildren();
-    if (repoCache[p] === undefined) {
-      repoCache[p] = "loading";
-      api("GET", `/api/git/${p}/repos`).then((r) => { repoCache[p] = r; if (provider === p) drawRepos(); })
-        .catch((ex) => { repoCache[p] = null; err.textContent = ex.message; if (provider === p) drawRepos(); });
-    }
-    const repos = repoCache[p];
-    if (repos === "loading") return repoList.replaceChildren(h("div", { class: "row muted" }, h("span", { class: "spinner" }), t("new.loadingRepos", { name: providerInfo(p).name })));
-    if (!repos) return repoList.replaceChildren(h("button", { class: "btn", onclick: () => { delete repoCache[p]; err.textContent = ""; drawRepos(); } }, t("common.reload")));
+    if (!repoCache.has(p)) repoCache.set(p, { repos: new Map(), next: 1, loading: false, error: "" });
+    const cache = repoCache.get(p);
     const q = filter.trim().toLowerCase();
-    const shown = repos.filter((r) => !q || r.full_name.toLowerCase().includes(q));
+    // Searching covers all pages, but simply opening the picker only needs page one.
+    if (!cache.error && (cache.next === 1 || q)) void loadRepoPage(p, cache);
+    const rank = (r) => r.mine ? 0 : r.can_push ? 1 : 2;
+    const shown = [...cache.repos.values()].filter((r) => !q || r.full_name.toLowerCase().includes(q))
+      .sort((a, b) => rank(a) - rank(b));
     const rows = shown.map((r) => {
       const checked = selected.has(r.clone_url);
       const check = checkField({ checked, label: r.full_name, disabled: !!created || running, attrs: { "data-repository": r.clone_url } });
@@ -6145,6 +6162,13 @@ function openNewProject(initial) {
         r.private ? h("span", { class: "chip" }, t("new.private")) : null,
         r.can_push ? null : h("span", { class: "chip" }, t("new.readOnly")));
     });
+    if (cache.loading) {
+      rows.push(h("div", { class: "row muted", role: "status" }, h("span", { class: "spinner" }), t("new.loadingRepos", { name: providerInfo(p).name })));
+    } else if (cache.next) {
+      if (cache.error) rows.push(h("div", { class: "err-text", role: "alert" }, cache.error));
+      rows.push(h("button", { class: "btn sm", "data-more-repos": "", disabled: running || !!created,
+        onclick: () => { void loadRepoPage(p, cache); drawRepos(); } }, t(cache.error ? "common.reload" : "new.moreRepos")));
+    }
     repoList.replaceChildren(...(rows.length ? rows : [h("div", { class: "muted" }, t("new.noRepos"))]));
   };
   const addURL = () => {
@@ -6183,7 +6207,7 @@ function openNewProject(initial) {
   draw();
   cancel.addEventListener("click", () => { if (running) return; dialog.close(); if (created) openDraft(created.id); });
   dialog.addEventListener("cancel", (event) => { if (running) event.preventDefault(); });
-  dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("close", () => { repoRequests.abort(); dialog.remove(); });
   create.addEventListener("click", async () => {
     if (running) return;
     err.textContent = "";
